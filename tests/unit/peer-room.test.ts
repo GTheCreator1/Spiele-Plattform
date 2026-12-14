@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { parse } from 'valibot'
 import { cambioDeck } from '../../src/games/ab6super6/engine.ts'
-import { newTheslibbi, playTheslibbi, theslibbiDeckSize, theslibbiSeats, viewTheslibbi } from '../../src/games/theslibbi/engine.ts'
+import { newTheslibbi, playTheslibbi, theslibbiDeckSize, theslibbiSeats, viewTheslibbi, voteTheslibbi } from '../../src/games/theslibbi/engine.ts'
 import { DECK } from '../../vendor/xeri/game/engine.js'
 import { auditMatch, commitSecret, viewDigest } from '../../shared/game-match.ts'
 import type { GameMove, OnlineGame } from '../../shared/online.ts'
@@ -144,7 +144,7 @@ function numberDeal(room: Room, size: number) {
 test('THESLIBBI legt niedrigere Karten mehrerer Sitze offen und spielt mit höheren Karten weiter', () => {
   const hands = [[20, 55, 90], [3, 8, 21], [6, 17, 80]]
   const state = {
-    ...newTheslibbi(3), level: 3, version: 9, hands, last: { kind: 'level-up', seat: 1, card: 94 } as const,
+    ...newTheslibbi(3), level: 3, version: 9, impulses: 2, hands, last: { kind: 'level-up', seat: 1, card: 94 } as const,
   }
   const next = playTheslibbi(state, 0, 20)
   const skipped = [{ seat: 1, card: 3 }, { seat: 2, card: 6 }, { seat: 1, card: 8 }, { seat: 2, card: 17 }]
@@ -244,6 +244,7 @@ test('THESLIBBI spielt 12, 10 und 8 Level bis zum nachprüfbaren Sieg und übern
         played.push(card)
         version++
       }
+      if ([3, 6, 9].includes(level)) lives = Math.min(5, lives + 1)
       const result = room.snapshot(0).theslibbi!
       assert.equal(result.version, version)
       if (level < levelCount) {
@@ -596,4 +597,71 @@ test('Chat bindet Absender an Sitz und begrenzt Wiederholungen, Länge und Frequ
   assert.throws(() => parseAction({ ...action, from: 0 }))
   assert.throws(() => parseAction({ type: 'cambio-play', id: action.id, match: 'b'.repeat(32), version: 0,
     action: { type: 'throw', window: 1, target: { seat: 6, slot: -1 } } }))
+})
+
+test('THESLIBBI verbraucht einen Impuls erst bei Einstimmigkeit und verändert die reguläre Ablage nicht', () => {
+  const state = { ...newTheslibbi(3), level: 2, hands: [[2, 7], [10, 21], [4, 6]] }
+  const proposal = voteTheslibbi(state, 0, 'propose', state.version)
+  assert.equal(proposal.impulses, 1)
+  assert.throws(() => playTheslibbi(proposal, 0, 2), /abstimmen/)
+  const rejected = voteTheslibbi(proposal, 1, 'reject', proposal.vote!.id)
+  assert.equal(rejected.vote, null)
+  assert.equal(rejected.impulses, 1)
+  assert.deepEqual(rejected.hands, state.hands)
+  const again = voteTheslibbi(rejected, 1, 'propose', rejected.version)
+  const agreed = voteTheslibbi(again, 0, 'approve', again.vote!.id)
+  assert.throws(() => voteTheslibbi(agreed, 0, 'approve', again.vote!.id), /bereits/)
+  const done = voteTheslibbi(agreed, 2, 'approve', again.vote!.id)
+  assert.equal(done.impulses, 0)
+  assert.equal(done.lives, 3)
+  assert.deepEqual(done.played, [])
+  assert.deepEqual(done.hands, [[7], [21], [6]])
+  assert.deepEqual(done.impulseHistory, [{ level: 2, cards: [{ seat: 0, card: 2 }, { seat: 2, card: 4 }, { seat: 1, card: 10 }] }])
+  assert.equal(playTheslibbi(done, 2, 6).lives, 3)
+  assert.throws(() => voteTheslibbi(done, 1, 'propose', done.version), /Kein neuer/)
+})
+
+test('THESLIBBI synchronisiert Impuls, Wiederverbindung, Belohnungen und prüfbaren Sieg', () => {
+  const { room } = lobby('theslibbi', 3)
+  seed(room)
+  const vote = (seat: number, choice: 'propose' | 'approve' | 'reject') => {
+    const { match, theslibbi: view } = room.snapshot(seat)
+    return { type: 'theslibbi-vote', id: crypto.randomUUID(), match: match!, version: view!.version,
+      choice, vote: view!.vote?.id ?? view!.version } as const
+  }
+  const proposed = vote(0, 'propose')
+  assert.equal(room.action(0, proposed).changed, true)
+  assert.equal(room.action(0, proposed).changed, false)
+  const first = vote(1, 'approve')
+  const second = vote(2, 'approve')
+  room.action(1, first)
+  room.disconnect(2)
+  assert.throws(() => room.action(2, second), /wartet auf|keinem verbundenen/)
+  room.join(token(2), 'Gast 2')
+  assert.equal(room.action(2, second).changed, true)
+  assert.equal(room.action(2, second).changed, false)
+  for (const seat of [0, 1, 2]) {
+    const snapshot = room.snapshot(seat)
+    assert.equal(snapshot.theslibbi?.level, 2)
+    assert.equal(snapshot.theslibbi?.impulses, 0)
+    assert.equal(snapshot.theslibbi?.vote, null)
+    assert.equal(snapshot.theslibbi?.hand.length, 2)
+    assert.doesNotThrow(() => parse(fromHost, { type: 'snapshot', lobby: snapshot }))
+  }
+  for (let level = 2; level <= 10; level++) {
+    for (const { seat, card } of numberDeal(room, 3)) {
+      room.action(seat, numberMove(room, seat, card))
+      for (const observer of [0, 1, 2]) assert.doesNotThrow(() => parse(fromHost, { type: 'snapshot', lobby: room.snapshot(observer) }))
+    }
+    if (level === 2) assert.equal(room.snapshot(0).theslibbi?.impulses, 1)
+    if (level === 3) assert.equal(room.snapshot(0).theslibbi?.lives, 4)
+    if (level === 6 || level === 9) assert.equal(room.snapshot(0).theslibbi?.lives, 5)
+    if (level === 8) assert.equal(room.snapshot(0).theslibbi?.impulses, 3)
+  }
+  const { proof, events } = room.proof()!
+  assert.ok(proof)
+  for (const seat of [0, 1, 2]) {
+    assert.equal(room.snapshot(seat).theslibbi?.outcome, 'win')
+    assert.doesNotThrow(() => auditMatch(room.id, proof, events, seat, new Map(), new Map(), room.snapshot(seat)))
+  }
 })

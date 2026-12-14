@@ -12,7 +12,7 @@ Die Entwicklung wurde am 25. November 2026 ab Commit `cb970fd` wieder aufgenomme
 | Chat und Wiederverbindung | Flüchtiger Raumchat, Größen- und Frequenzgrenzen, zuggebundene Aktions-IDs und Wiedereinstieg auf dem ursprünglichen Gast-Sitz. Der Host-Tab hält die Partie im Arbeitsspeicher. |
 | Kartenzufall | Gleichverteilte Indexauswahl im Fisher–Yates-Algorithmus. Gemeinsame Zufallszusagen für Online-Partien und Nachrechnung nach Spielende. Gäste erhalten nur ihre erlaubte Sicht. Der Host-Browser kann intern das gesamte Deck lesen. |
 | Lügen | Kachel und Seite mit „Mach ich bald“ und „Zurück zum Hauptmenü“. |
-| THESLIBBI | Zwei Personen spielen 12 Level, drei Personen 10 und vier Personen 8. Die Handkartenzahl steigt pro Level um eins. Ein Fehlwurf kostet ein Leben und legt die übersprungenen niedrigeren Karten für alle offen ab. Alle Sitze sehen denselben Levelstand und dieselben Leben. Der Chat pausiert während des Spiels. |
+| THESLIBBI | Zwei Personen spielen 12 Level, drei Personen 10 und vier Personen 8. Die Handkartenzahl steigt pro Level um eins. Ein Fehlwurf kostet ein Leben und legt die übersprungenen niedrigeren Karten für alle offen ab. Alle Sitze sehen denselben Levelstand und dieselben Leben. Der Chat pausiert während des Spiels. Einstimmige Impulse, separate offene Impulsablage und Levelbelohnungen sind ergänzt. |
 
 [Architektur](architektur.md) · [PeerJS, Sicherheit und GitHub Pages](backend-entscheidung.md) · [ab6super6-Hausregeln](ab6super6-regeln.md) · [THESLIBBI](theslibbi-regeln.md)
 
@@ -45,3 +45,7 @@ Der Prüfstand für THESLIBBI liegt auf `development/theslibbi`. Die ursprüngli
 - Der Host kann seinen Browser verändern und interne Karten auslesen. Commit-Reveal und Nachrechnung erschweren nachträgliche Änderungen an Karten und Ergebnis. Sie erkennen Widersprüche zu empfangenen Zuständen und bestätigten Zügen. Der Host kontrolliert Zugang, tatsächliche Eingangsuhr und Abbruch.
 - Neuladen oder Schließen des Host-Tabs verliert die Partie. Ein neuer Raum hat einen neuen Einladungslink. Der Browser kann ein verborgenes oder schlafendes Gerät zeitweise drosseln.
 - Die Veröffentlichung braucht einmalig die Pages-Quelle **GitHub Actions**, sofern sie noch nicht eingerichtet ist. Die URL ist nach erfolgreichem Workflow verfügbar. [Einrichtung](backend-entscheidung.md#github-pages-einrichten)
+
+## Ergänzung: Impulse und Belohnungen
+
+Die Engine, das Wire-Protokoll, die synchronisierte Tischansicht und die automatisierten Tests wurden um die vereinbarten Impulse und Levelbelohnungen erweitert. Die oben dokumentierten Prüfergebnisse gelten für den vorherigen Commit; der neue Stand ist noch nicht durch einen vollständigen Build und Browser-/WebRTC-Test bestätigt. Xeri und ab6super6 wurden nicht verändert. Keine Pages-Veröffentlichung.

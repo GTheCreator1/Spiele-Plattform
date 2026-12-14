@@ -47,12 +47,13 @@ async function completeNumberRound(pages: Page[], levelCount: number, lives: num
   for (let level = startLevel; level <= levelCount; level++) {
     dealt = await readNumberLevel(pages, level, levelCount)
     for (const page of pages) {
-      await expect(page.getByText(`${lives} von ${pages.length} Leben`, { exact: true })).toBeVisible()
+      await expect(page.getByText(`${lives} von 5 Leben`, { exact: true })).toBeVisible()
       if (level === levelCount) {
         await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
       }
     }
     await playNumberLevel(pages, dealt)
+    if ([3, 6, 9].includes(level)) lives = Math.min(5, lives + 1)
   }
   for (const page of pages) {
     await expect(page.getByRole('heading', { name: 'Runde gewonnen' })).toBeVisible()
@@ -123,7 +124,7 @@ test('THESLIBBI zeigt zu viert dieselben übersprungenen Karten und synchronisie
     const skippedCards = (page: Page) => page.getByRole('region', { name: 'Übersprungene Karten' }).getByRole('listitem')
     await playNumber(pages[wrong.seat]!, wrong.card).click()
     for (const page of pages) {
-      await expect(page.getByText('3 von 4 Leben')).toBeVisible()
+      await expect(page.getByText('3 von 5 Leben')).toBeVisible()
       await expect(page.getByText('3 von 4 abgelegt')).toBeVisible()
       await expect(skippedCards(page)).toHaveText(skippedLabels)
       await expect(page.getByRole('region', { name: 'Gemeinsame Ablage' }).getByRole('img', { name: `Zahlenkarte ${wrong.card}` })).toBeVisible()
@@ -192,7 +193,7 @@ test('THESLIBBI beendet Level 2 bei null Leben und startet eine neue Partie mit 
     const first = (await startNumberRound(pages, 12)).at(-1)!
     await playNumber(pages[first.seat]!, first.card).click()
     const dealt = await readNumberLevel(pages, 2, 12)
-    for (const page of pages) await expect(page.getByText('1 von 2 Leben')).toBeVisible()
+    for (const page of pages) await expect(page.getByText('1 von 5 Leben')).toBeVisible()
     const wrong = dealt.find(({ seat }) => seat !== dealt[0]!.seat)!
     await playNumber(pages[wrong.seat]!, wrong.card).click()
     for (const [seat, page] of pages.entries()) {
@@ -210,7 +211,7 @@ test('THESLIBBI beendet Level 2 bei null Leben und startet eine neue Partie mit 
     await pages[1]!.getByRole('button', { name: 'Bereit', exact: true }).click()
     await startNumberRound(pages, 12)
     for (const page of pages) {
-      await expect(page.getByText('2 von 2 Leben', { exact: true })).toBeVisible()
+      await expect(page.getByText('2 von 5 Leben', { exact: true })).toBeVisible()
     }
   } finally {
     await Promise.all(contexts.map((context) => context.close()))
@@ -431,3 +432,27 @@ test('ab6super6 synchronisiert zwei Reinwürfe im selben Zwei-Sekunden-Fenster',
 function pageDrawnBy(page: Page) {
   return page.getByLabel(/^Gezogen:/)
 }
+
+test('THESLIBBI stimmt über einen Impuls ab und wechselt gemeinsam das Level', async ({ browser, baseURL }) => {
+  const contexts = await Promise.all(Array.from({ length: 2 }, () => browser.newContext({ baseURL, reducedMotion: 'reduce' })))
+  try {
+    const pages = await Promise.all(contexts.map((context) => context.newPage()))
+    const link = await createRoom(pages[0]!, 'Mika', 'theslibbi', 2)
+    await joinRoom(pages[1]!, 'Kim', link)
+    await startNumberRound(pages, 12)
+    await pages[0]!.getByRole('button', { name: 'Impuls vorschlagen' }).click()
+    await expect(playNumber(pages[1]!)).toBeDisabled()
+    await pages[1]!.getByRole('button', { name: 'Ablehnen / abbrechen' }).click()
+    await expect(pages[0]!.getByText('1 von 3 Impulsen')).toBeVisible()
+    await pages[0]!.getByRole('button', { name: 'Impuls vorschlagen' }).click()
+    await pages[1]!.getByRole('button', { name: 'Zustimmen' }).click()
+    await readNumberLevel(pages, 2, 12)
+    for (const page of pages) {
+      await expect(page.getByText('0 von 3 Impulsen')).toBeVisible()
+      await expect(page.getByText('2 von 5 Leben')).toBeVisible()
+      await expect(page.getByRole('region', { name: 'Durch Impulse abgelegte Karten' }).getByRole('listitem')).toHaveCount(2)
+    }
+  } finally {
+    await Promise.all(contexts.map((context) => context.close()))
+  }
+})

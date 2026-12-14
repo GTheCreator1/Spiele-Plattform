@@ -3,7 +3,7 @@ import { DECK, newGame, playCard, viewFor } from '../vendor/xeri/game/engine.js'
 import type { GameState } from '../vendor/xeri/game/engine.js'
 import { advanceCambioClock, newCambio, playCambio, viewCambio } from '../src/games/ab6super6/engine.ts'
 import type { CambioState } from '../src/games/ab6super6/engine.ts'
-import { newTheslibbi, playTheslibbi, viewTheslibbi } from '../src/games/theslibbi/engine.ts'
+import { newTheslibbi, playTheslibbi, viewTheslibbi, voteTheslibbi } from '../src/games/theslibbi/engine.ts'
 import type { TheslibbiState } from '../src/games/theslibbi/engine.ts'
 import type { Commitment, Contribution, Lobby, MatchEvent, ProofStart, Round } from './online.ts'
 import { digest, roundRandom, shuffleCards } from './random.ts'
@@ -75,9 +75,15 @@ export function applyMatchEvent(state: State, round: Round, seed: string, event:
     return { type: 'xeri', data: botTurns(next, round, seed) }
   }
   if (state.type === 'theslibbi') {
-    requireMove(move.type === 'theslibbi-play', 'Diese Aktion gehört zu einem anderen Spiel.')
-    requireMove(move.version === state.data.version, 'Der Spielstand hat sich geändert.')
+    requireMove(move.type === 'theslibbi-play' || move.type === 'theslibbi-vote', 'Diese Aktion gehört zu einem anderen Spiel.')
     const { index } = roundRandom(seed, 'deal', state.data.level)
+    if (move.type === 'theslibbi-vote') {
+      requireMove(move.choice === 'propose' ? move.version === state.data.version :
+        !!state.data.vote && move.vote === state.data.vote.id && move.version >= move.vote,
+        'Der Spielstand hat sich geändert.')
+      return { type: 'theslibbi', data: voteTheslibbi(state.data, seat, move.choice, move.vote, index) }
+    }
+    requireMove(move.version === state.data.version, 'Der Spielstand hat sich geändert.')
     return { type: 'theslibbi', data: playTheslibbi(state.data, seat, move.card, index) }
   }
   requireMove(move.type === 'cambio-play', 'Diese Aktion gehört zu einem anderen Spiel.')

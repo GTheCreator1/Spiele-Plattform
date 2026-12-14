@@ -143,3 +143,7 @@
 @keyframes theslibbi-deal {
   from { opacity: 0; transform: translateY(-.65rem) scale(.96); }
 }
+
+.theslibbi-impulse { display: grid; gap: .55rem; padding: .75rem; background: #2d2340; border-radius: 9px; }
+.theslibbi-vote-buttons { display: flex; flex-wrap: wrap; gap: .5rem; }
+.theslibbi-impulse p { overflow-wrap: anywhere; }

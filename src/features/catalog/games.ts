@@ -58,6 +58,8 @@ export const games: Game[] = [
       'Spielt frei und ohne Zugfolge. Tippe auf deine kleinste Karte, wenn du glaubst, dass sie die kleinste am ganzen Tisch ist.',
       'Ein Fehlwurf kostet das Team ein Leben. Alle übersprungenen niedrigeren Karten werden offen abgelegt. Der Chat pausiert am Spieltisch.',
       'Legt in jedem Level alle Karten aufsteigend ab. Das nächste Level startet automatisch.',
+      'Ihr startet mit einem gemeinsamen Impuls. Bei einstimmiger Zustimmung legt jede Person ihre kleinste Karte offen ab, ohne ein Leben zu verlieren.',
+      'Nach Level 2, 5 und 8 erhaltet ihr einen Impuls, nach Level 3, 6 und 9 ein Leben. Höchstens fünf Leben und drei Impulse sind möglich.',
     ],
   },
   {

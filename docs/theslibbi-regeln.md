@@ -26,9 +26,9 @@ Der Link allein berechtigt zum Beitritt auf einen freien Sitz. Der Raum und sein
 
 Alle Personen tragen kryptografischen Zufall zur Austeilung bei. Aus diesen Beiträgen leitet der Host für jedes Level einen eigenen Zufallsstrom zur Mischung ab. Beim Levelwechsel überträgt er die neue Levelnummer und die nächste Hand an jeden Sitz. Nach einem Sieg können die Browser den Spielverlauf nachrechnen. Bei einer Niederlage bleiben die Zufallsbeiträge und das vollständige Zugprotokoll privat, da sich daraus die noch verdeckten Karten rekonstruieren ließen. [Einladungen und Vertrauensmodell](backend-entscheidung.md#einladungen-und-daten)
 
-## Frühere Regelwünsche
+## Impulse und Levelbelohnungen
 
-Die frühere Spezifikation sah einen Startimpuls vor. Ein einstimmig angenommener Impuls verbraucht einen gemeinsamen Impuls. Jede Person, die noch Karten hält, legt daraufhin ihre niedrigste Handkarte offen ab. Für die erfolgreich abgeschlossenen Level 2, 5 und 8 war je ein Impuls vorgesehen, für die Level 3, 6 und 9 je ein Leben. Als Höchstwerte waren fünf Leben und drei Impulse vorgesehen. [NSV · damalige Referenz](https://www.nsv.de/infocenter/the-mind-original/)
+Das Team startet mit einem Impuls. Alle Personen müssen zustimmen; wer vorschlägt, stimmt damit zu. Während der Abstimmung pausieren normale Kartenaktionen. Eine Ablehnung oder ein Abbruch kostet nichts. Bei Einstimmigkeit wird ein Impuls verbraucht und jede Person mit Karten legt ihre kleinste Karte offen in die separate Impulsablage. Diese verändert den Zahlenwert der regulären Ablage nicht. Wenn alle Hände leer sind, wird das Level abgeschlossen. Nach den abgeschlossenen Leveln 2, 5 und 8 gibt es je einen Impuls, nach 3, 6 und 9 je ein Leben, begrenzt auf drei Impulse und fünf Leben. Abstimmungen werden wie andere Züge protokolliert und synchronisiert. Gleichzeitige Zustimmungen gelten nur für dieselbe noch laufende Abstimmung.
 
 ## Schutzrechtsprüfung für den privaten Einsatz am 25. November 2026
 

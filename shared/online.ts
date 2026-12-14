@@ -1,7 +1,7 @@
 import type { Card, GameView } from '../vendor/xeri/game/engine.js'
 import type { CambioAction, CambioView } from '../src/games/ab6super6/engine.ts'
 import { theslibbiSeats } from '../src/games/theslibbi/engine.ts'
-import type { TheslibbiView } from '../src/games/theslibbi/engine.ts'
+import type { TheslibbiView, TheslibbiVoteChoice } from '../src/games/theslibbi/engine.ts'
 
 export type Player = { id: string; name: string }
 export const roomGames = ['xeri', 'ab6super6', 'theslibbi'] as const
@@ -37,6 +37,7 @@ export type GameMove =
   | { type: 'xeri-play'; id: string; match: string; version: number; card: Card }
   | { type: 'cambio-play'; id: string; match: string; version: number; action: CambioAction }
   | { type: 'theslibbi-play'; id: string; match: string; version: number; card: number }
+  | { type: 'theslibbi-vote'; id: string; match: string; version: number; choice: TheslibbiVoteChoice; vote: number }
 
 export type OnlineAction =
   | { type: 'lobby-settings'; settings: RoomSettings }
@@ -65,7 +66,7 @@ export const capacities: Record<OnlineGame, readonly number[]> = {
 }
 
 export function isGameMove(action: OnlineAction): action is GameMove {
-  return action.type === 'xeri-play' || action.type === 'cambio-play' || action.type === 'theslibbi-play'
+  return action.type === 'xeri-play' || action.type === 'cambio-play' || action.type === 'theslibbi-play' || action.type === 'theslibbi-vote'
 }
 
 export function validNickname(name: string) {

@@ -1,7 +1,7 @@
 import * as v from 'valibot'
 import { isCard } from '../vendor/xeri/game/engine.js'
 import type { Card } from '../vendor/xeri/game/engine.js'
-import { theslibbiDeckSize, theslibbiLevelCount, theslibbiMaxLevel, theslibbiSeats } from '../src/games/theslibbi/engine.ts'
+import { theslibbiDeckSize, theslibbiLevelCount, theslibbiMaxLevel, theslibbiSeats, theslibbiMaxLives, theslibbiMaxImpulses, theslibbiReward } from '../src/games/theslibbi/engine.ts'
 import type { TheslibbiMistake } from '../src/games/theslibbi/engine.ts'
 import { invitePattern, matchPattern, roomGames, seedPattern, validNickname, validSettings } from './online.ts'
 import { maxAuditEvents } from './game-match.ts'
@@ -99,6 +99,7 @@ const levelNumber = v.pipe(natural, v.minValue(1), v.maxValue(theslibbiMaxLevel)
 const theslibbiLastAction = v.variant('kind', [
   object({ seat: index, kind: v.picklist(['played', 'mistake']) }),
   object({ seat: index, kind: v.literal('level-up'), card: numberCard }),
+  object({ seat: index, kind: v.picklist(['impulse', 'impulse-level-up']) }),
 ])
 const theslibbiMistake = object({
   level: levelNumber, seat: index, card: numberCard,
@@ -137,24 +138,67 @@ const theslibbiView = v.pipe(object({
   hand: v.pipe(v.array(numberCard), v.maxLength(theslibbiMaxLevel)),
   handCounts: v.pipe(v.array(v.pipe(natural, v.maxValue(theslibbiMaxLevel))), v.maxLength(maxTheslibbiSeats)),
   played: v.pipe(v.array(numberCard), v.maxLength(maxTheslibbiSeats * theslibbiMaxLevel)),
-  mistakes: v.pipe(v.array(theslibbiMistake), v.maxLength(maxTheslibbiSeats)),
+  mistakes: v.pipe(v.array(theslibbiMistake), v.maxLength(7)),
+  impulses: v.pipe(natural, v.maxValue(theslibbiMaxImpulses)),
+  voteActions: natural,
+  vote: v.nullable(object({ id: natural, approvals: v.pipe(v.array(index), v.minLength(1), v.maxLength(maxTheslibbiSeats)) })),
+  impulseHistory: v.pipe(v.array(object({
+    level: levelNumber, cards: v.pipe(v.array(object({ seat: index, card: numberCard })), v.minLength(1), v.maxLength(maxTheslibbiSeats)),
+  })), v.maxLength(4)),
   last: v.nullable(theslibbiLastAction),
-}), v.check(({ seat, hand, handCounts, level, levelCount, lives, played, mistakes, version, outcome, last }) => {
+}), v.check(({ seat, hand, handCounts, level, levelCount, lives, played, mistakes, impulses, voteActions, vote, impulseHistory, version, outcome, last }) => {
   const players = handCounts.length
   const remaining = handCounts.reduce((sum, count) => sum + count, 0)
   const previousLevelCards = players * (level - 1) * level / 2
   const skippedCards = mistakes.reduce((sum, mistake) => sum + mistake.skipped.length, 0)
+  const currentImpulseCards = impulseHistory.filter((entry) => entry.level === level).flatMap((entry) => entry.cards)
+  const pastImpulseCards = impulseHistory.filter((entry) => entry.level < level).reduce((sum, entry) => sum + entry.cards.length, 0)
+  const discarded = currentImpulseCards.map(({ card }) => card)
   if (levelCount !== theslibbiLevelCount(players) || level > levelCount || handCounts.some((count) => count > level) ||
-    version !== previousLevelCards + played.length - skippedCards ||
-    handCounts[seat] !== hand.length || lives + mistakes.length !== players || remaining + played.length !== players * level ||
+    version !== previousLevelCards + played.length - skippedCards - pastImpulseCards + voteActions ||
+    handCounts[seat] !== hand.length || remaining + played.length + discarded.length !== players * level ||
+    new Set([...played, ...discarded, ...hand]).size !== played.length + discarded.length + hand.length ||
     !ascending(played, 0) || !ascending(hand, played.at(-1) ?? 0) ||
     !validTheslibbiMistakes(mistakes, players, level, played) ||
-    (version === 0) !== (last === null)) return false
+    (version === voteActions && impulseHistory.length === 0) !== (last === null)) return false
+  let expectedLives = players
+  let expectedImpulses = 1
+  let previousImpulseLevel = 0
+  for (const entry of impulseHistory) {
+    if (entry.level < previousImpulseLevel || entry.level > level ||
+      entry.cards.some(({ seat }) => seat >= players) ||
+      new Set(entry.cards.map(({ seat }) => seat)).size !== entry.cards.length ||
+      !ascending(entry.cards.map(({ card }) => card), 0)) return false
+    previousImpulseLevel = entry.level
+  }
+  for (let round = 1; round <= level; round++) {
+    const used = impulseHistory.filter((entry) => entry.level === round)
+    const mistakesInRound = mistakes.filter((entry) => entry.level === round)
+    const removed = used.flatMap((entry) => entry.cards)
+    const publicCards = [...removed.map(({ card }) => card), ...mistakesInRound.flatMap((entry) => [entry.card, ...entry.skipped.map(({ card }) => card)])]
+    if (new Set(publicCards).size !== publicCards.length || publicCards.length > players * round ||
+      removed.some(({ seat }) => removed.filter((entry) => entry.seat === seat).length > round)) return false
+    expectedImpulses -= used.length
+    expectedLives -= mistakesInRound.length
+    if (expectedImpulses < 0 || expectedLives < 0 || (expectedLives === 0 && (round !== level || outcome !== 'loss'))) return false
+    if (round < level || outcome === 'win') {
+      const reward = theslibbiReward(round)
+      expectedLives = Math.min(theslibbiMaxLives, expectedLives + reward.life)
+      expectedImpulses = Math.min(theslibbiMaxImpulses, expectedImpulses + reward.impulse)
+    }
+  }
+  if (lives !== expectedLives || impulses !== expectedImpulses || voteActions < impulseHistory.length * players ||
+    (vote && (outcome !== null || impulses === 0 || vote.id < 1 || vote.id > version ||
+      vote.approvals.length >= players || new Set(vote.approvals).size !== vote.approvals.length ||
+      vote.approvals.some((seat) => seat >= players) || voteActions < impulseHistory.length * players + vote.approvals.length))) return false
   if (last) {
     const count = handCounts[last.seat]
     if (count === undefined) return false
-    if (last.kind === 'level-up') {
-      if (level === 1 || played.length > 0) return false
+    if (last.kind === 'level-up' || last.kind === 'impulse-level-up') {
+      if (level === 1 || played.length > 0 || discarded.length > 0 ||
+        (last.kind === 'impulse-level-up' && impulseHistory.at(-1)?.level !== level - 1)) return false
+    } else if (last.kind === 'impulse') {
+      if (impulseHistory.at(-1)?.level !== level) return false
     } else {
       const latest = mistakes.at(-1)
       const mistakeAtTop = latest?.level === level && latest.card === played.at(-1)
@@ -206,6 +250,7 @@ const move = v.variant('type', [
   object({ type: v.literal('xeri-play'), id, match, version: natural, card }),
   object({ type: v.literal('cambio-play'), id, match, version: natural, action: cambioAction }),
   object({ type: v.literal('theslibbi-play'), id, match, version: natural, card: numberCard }),
+  object({ type: v.literal('theslibbi-vote'), id, match, version: natural, choice: v.picklist(['propose', 'approve', 'reject']), vote: natural }),
 ])
 const onlineAction = v.union([
   move,
