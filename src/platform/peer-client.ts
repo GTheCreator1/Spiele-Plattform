@@ -8,6 +8,7 @@ import { chatLimit, Room } from '../../shared/room'
 import { fromHost, parseAction } from '../../shared/wire'
 import type { GuestMessage } from '../../shared/wire'
 import { HostPeers } from './host-peers'
+import type { JoinRequest } from './host-peers'
 import { PeerAudit } from './peer-audit'
 import { forgetGuest, guestToken } from './peer-storage'
 import { checkChallenge, linkLabel, SecureLink } from './secure-link'
@@ -24,6 +25,7 @@ export type RoomStatus = {
   retry: boolean
   invite: string
   host: boolean
+  requests: JoinRequest[]
 }
 
 type Pending = { action: OnlineAction; timer: number; resolve: () => void; reject: (error: Error) => void }
@@ -69,12 +71,12 @@ export class PeerSession {
     if (!invitePattern.test(this.invite)) throw new Error('Dieser Einladungslink ist ungültig.')
     this.room = digest([linkLabel, 'address', this.invite]).slice(0, 48)
     this.host = input.kind === 'host'
-      ? new HostPeers(new Room(this.room, input.settings, input.name, now), this.invite, now, (lobby, messages, audit) => this.set({ lobby, messages, audit }))
+      ? new HostPeers(new Room(this.room, input.settings, input.name, now), this.invite, now, (lobby, messages, audit, requests) => this.set({ lobby, messages, audit, requests }))
       : null
     this.token = input.kind === 'guest' ? guestToken(this.invite, input.name) : null
     this.audit = input.kind === 'guest' ? new PeerAudit(this.invite) : null
     this.state = { lobby: null, messages: [], audit: 'idle', connected: false,
-      status: 'Verbindung wird aufgebaut …', retry: false, invite: this.invite, host: Boolean(this.host) }
+      status: 'Verbindung wird aufgebaut …', retry: false, invite: this.invite, host: Boolean(this.host), requests: [] }
     this.set({})
     this.heartbeat = window.setInterval(this.pulse, 4_000)
     window.addEventListener('online', this.resume)
@@ -185,6 +187,13 @@ export class PeerSession {
     const message = parse(fromHost, payload)
     this.last = now()
     if (message.type === 'ended') return this.end(message.reason)
+    if (message.type === 'waiting') {
+      if (this.self !== null) throw new Error('Ungültiger Beitrittsstatus.')
+      window.clearTimeout(this.timeout)
+      this.timeout = window.setTimeout(() => this.end('Die Beitrittsanfrage ist abgelaufen.'), 65_000)
+      this.set({ connected: false, retry: false, status: 'Warte auf die Freigabe des Hosts.' })
+      return
+    }
     if (message.type === 'welcome') {
       if (this.self !== null || message.seat === 0) throw new Error('Ungültiger Sitz.')
       this.self = message.seat
@@ -238,12 +247,18 @@ export class PeerSession {
     }
   }
 
+  decideJoin(id: string, allow: boolean) {
+    if (!this.host || this.disposed || this.stopped) throw new Error('Nur der Host kann Gäste freigeben.')
+    this.host.decideJoin(id, allow)
+  }
+
   async act(input: OnlineAction) {
     if (this.disposed || this.stopped || !this.state.connected) throw new Error('Die Verbindung wird wiederhergestellt.')
     const action = parseAction(input)
     if (this.host) return this.host.action(action)
     const link = this.link
     if (!link || this.self === null) throw new Error('Der Spielraum ist noch nicht verbunden.')
+    if (this.pending.size >= 8) throw new Error('Zu viele ausstehende Aktionen.')
     const request = crypto.randomUUID()
     return new Promise<void>((resolve, reject) => {
       const timer = window.setTimeout(() => {

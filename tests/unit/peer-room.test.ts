@@ -665,3 +665,17 @@ test('THESLIBBI synchronisiert Impuls, Wiederverbindung, Belohnungen und prüfba
     assert.doesNotThrow(() => auditMatch(room.id, proof, events, seat, new Map(), new Map(), room.snapshot(seat)))
   }
 })
+
+test('Raum-Beitrittsprüfung verändert den Spielzustand erst nach Freigabe und prüft Sitzungsschlüssel', () => {
+  const room = new Room(roomId, { game: 'theslibbi', capacity: 2 }, 'Host', () => 0)
+  const before = room.snapshot(0)
+  assert.throws(() => room.checkJoin('invalid', 'Gast'), /ungültig/)
+  assert.deepEqual(room.checkJoin(token(1), 'Gast'), { seat: 1, returning: false })
+  assert.deepEqual(room.snapshot(0), before)
+  room.join(token(1), 'Gast')
+  assert.deepEqual(room.checkJoin(token(1), 'Gast'), { seat: 1, returning: true })
+  assert.throws(() => room.action(1, { type: 'lobby-release', seat: 1 }), /Nur wer/)
+  room.action(0, { type: 'lobby-release', seat: 1 })
+  assert.deepEqual(room.checkJoin(token(1), 'Gast'), { seat: 1, returning: false })
+  assert.equal(room.snapshot(0).seats[1]?.player, null)
+})

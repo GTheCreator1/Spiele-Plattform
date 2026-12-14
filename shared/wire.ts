@@ -278,6 +278,7 @@ export const fromGuest = v.variant('type', [
 ])
 export const fromHost = v.variant('type', [
   object({ type: v.literal('welcome'), seat: index }),
+  object({ type: v.literal('waiting') }),
   object({ type: v.literal('snapshot'), lobby: snapshot }),
   object({ type: v.literal('ack'), request: id, error: v.nullable(statusText) }),
   object({ type: v.literal('chat'), message: object({ id: natural, from: player, text, sentAt: natural }) }),

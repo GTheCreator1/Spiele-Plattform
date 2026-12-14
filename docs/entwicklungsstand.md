@@ -49,3 +49,7 @@ Der Prüfstand für THESLIBBI liegt auf `development/theslibbi`. Die ursprüngli
 ## Ergänzung: Impulse und Belohnungen
 
 Die Engine, das Wire-Protokoll, die synchronisierte Tischansicht und die automatisierten Tests wurden um die vereinbarten Impulse und Levelbelohnungen erweitert. Die oben dokumentierten Prüfergebnisse gelten für den vorherigen Commit; der neue Stand ist noch nicht durch einen vollständigen Build und Browser-/WebRTC-Test bestätigt. Xeri und ab6super6 wurden nicht verändert. Keine Pages-Veröffentlichung.
+
+## Zusätzliche Absicherung des Lobby-Zugangs
+
+Neue Gäste müssen vom Host ausdrücklich freigegeben werden, bevor die Anwendung Lobby- oder Chatdaten sendet. Abgelehnte und abgelaufene Anfragen erhalten keinen Sitz. Bereits bestätigte Sitzkennungen erlauben die Wiederverbindung. Der Host kann in der offenen Lobby Gäste entfernen. Ausstehende Gastaktionen und Anfragen sind begrenzt. Zusätzliche Regel- und Browsertests sind angelegt; ihr Ergebnis ist erst nach tatsächlichem CI-Lauf bestätigt. Die Anwendung bleibt auf einer öffentlichen statischen Website; IP-Metadaten bei WebRTC und die Kontrolle des Host-Browsers sind verbleibende Grenzen.

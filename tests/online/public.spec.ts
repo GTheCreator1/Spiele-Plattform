@@ -9,7 +9,7 @@ test('Produktionsbuild verbindet zwei Browser über den öffentlichen PeerJS-Die
     host.on('websocket', (socket) => signallers.push(new URL(socket.url()).hostname))
     const url = await createRoom(host, 'Prüfung A', 'xeri', 2)
     expect(signallers).toContain('0.peerjs.com')
-    await joinRoom(guest, 'Prüfung B', url)
+    await joinRoom(host, guest, 'Prüfung B', url)
     await host.getByRole('button', { name: 'Partie starten', exact: true }).click()
     await expect(hand(host)).toHaveCount(4)
     await expect(hand(guest)).toHaveCount(4)

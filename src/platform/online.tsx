@@ -10,6 +10,7 @@ type OnlineContextValue = {
   act: (action: OnlineAction) => Promise<void>
   leave: () => void
   reconnect: () => void
+  decideJoin: (id: string, allow: boolean) => void
 }
 
 const Context = createContext<OnlineContextValue | null>(null)
@@ -59,7 +60,8 @@ export function OnlineProvider({ children }: { children: ReactNode }) {
     await current.current.act(action)
   }
 
-  return <Context.Provider value={{ room, opening, start, act, leave, reconnect: () => current.current?.reconnect() }}>{children}</Context.Provider>
+  return <Context.Provider value={{ room, opening, start, act, leave, reconnect: () => current.current?.reconnect(),
+    decideJoin: (id, allow) => current.current?.decideJoin(id, allow) }}>{children}</Context.Provider>
 }
 
 export function useOnline() {

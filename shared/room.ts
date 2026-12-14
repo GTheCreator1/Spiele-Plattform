@@ -1,6 +1,6 @@
 import { applyMatchEvent, commitSecret, matchFinished, maxAuditEvents, newMatch, privateViews, seedFor } from './game-match.ts'
 import type { Commitment, Contribution, GameMove, Lobby, MatchEvent, Message, OnlineAction, Player, ProofStart, RoomSettings, Round } from './online.ts'
-import { isGameMove, seedPattern, validNickname, validSettings } from './online.ts'
+import { invitePattern, isGameMove, seedPattern, validNickname, validSettings } from './online.ts'
 import { digest, randomHex } from './random.ts'
 
 type Occupant = {
@@ -67,23 +67,29 @@ export class Room {
     this.revision++
   }
 
-  join(token: string, name: string) {
-    need(validNickname(name), 'Der Spitzname ist ungültig.')
+  // No room information is returned to an unapproved connection.
+  checkJoin(token: string, name: string) {
+    need(invitePattern.test(token) && validNickname(name), 'Die Beitrittsdaten sind ungültig.')
     const previous = this.seats.findIndex((seat) => seat?.token === token)
-    if (previous > 0) {
-      this.seats[previous]!.online = true
-      if (this.ceremony) this.progress(this.ceremony)
-      this.changed()
-      return previous
-    }
+    if (previous > 0) return { seat: previous, returning: true }
     need(this.phase === 'open', 'Die Partie läuft bereits.')
     need(!this.seats.some((seat) => seat?.player?.name.toLowerCase() === name.toLowerCase()),
       'Dieser Spitzname ist im Raum bereits vergeben.')
     const place = this.seats.indexOf(null)
     need(place > 0, 'Der Spielraum ist voll.')
-    this.seats[place] = person(name, token)
+    return { seat: place, returning: false }
+  }
+
+  join(token: string, name: string) {
+    const { seat, returning } = this.checkJoin(token, name)
+    if (returning) {
+      this.seats[seat]!.online = true
+      if (this.ceremony) this.progress(this.ceremony)
+    } else {
+      this.seats[seat] = person(name, token)
+    }
     this.changed()
-    return place
+    return seat
   }
 
   disconnect(seat: number, leave = false) {
@@ -301,7 +307,7 @@ export class Room {
         break
       case 'lobby-release': {
         const target = this.seats[action.seat]
-        need(this.phase === 'open' && action.seat !== 0 && target?.player && !target.online, 'Nur getrennte Sitze in der offenen Lobby können freigegeben werden.')
+        need(this.phase === 'open' && action.seat !== 0 && target?.player, 'Nur Gast-Sitze in der offenen Lobby können freigegeben werden.')
         this.chatRate.delete(target.player.id)
         this.seats[action.seat] = null
         this.changed()

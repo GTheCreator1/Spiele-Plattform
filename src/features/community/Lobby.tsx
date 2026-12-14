@@ -73,14 +73,14 @@ function JoinRoom({ invite }: { invite: string }) {
         {(command.error || autoError) && <p role="alert" className="inline-error">{command.error || autoError}</p>}
         <button className="button button-primary" disabled={opening || command.pending}>Raum beitreten</button>
       </form>
-      <p className="muted">Bei laufenden Partien verwaltet der Host-Browser auch die verdeckten Karten.</p>
+      <p className="muted">Neue Gäste benötigen die Freigabe des Hosts. Bei laufenden Partien verwaltet der Host-Browser auch die verdeckten Karten.</p>
       <Link className="text-link" to="/">Zurück zum Hauptmenü</Link>
     </div>
   )
 }
 
 function ActiveLobby({ room }: { room: RoomStatus }) {
-  const { act, leave, reconnect } = useOnline()
+  const { act, leave, reconnect, decideJoin } = useOnline()
   const command = useCommand()
   const navigate = useNavigate()
   const lobby = room.lobby
@@ -121,6 +121,21 @@ function ActiveLobby({ room }: { room: RoomStatus }) {
       {lobby.notice && <p className="muted">{lobby.notice}</p>}
       {lobby.phase === 'playing' && !allPresent && <p className="inline-error">Die Partie wartet auf alle Mitspieler.</p>}
       {command.error && <p className="inline-error" role="alert">{command.error}</p>}
+      {room.host && room.requests.length > 0 && (
+        <section className="surface settings-panel" aria-label="Beitrittsanfragen">
+          <h2>Beitrittsanfragen</h2>
+          <p>Nur Personen freigeben, deren Identität du mit deiner Runde bestätigt hast.</p>
+          {room.requests.map((request) => (
+            <div className="member-row" key={request.id}>
+              <strong>{request.name}</strong>
+              <div className="online-actions">
+                <button className="button button-primary" onClick={() => command.run(async () => decideJoin(request.id, true))}>Gast {request.name} zulassen</button>
+                <button className="button button-secondary" onClick={() => command.run(async () => decideJoin(request.id, false))}>Gast {request.name} ablehnen</button>
+              </div>
+            </div>
+          ))}
+        </section>
+      )}
       <div className="lobby-layout">
         <div className="lobby-main">
           {(lobby.phase === 'open' || lobby.phase === 'seeding') ? (
@@ -141,7 +156,7 @@ function ActiveLobby({ room }: { room: RoomStatus }) {
                   {room.host && lobby.phase === 'open' && seat.seat !== 0 && lobby.game === 'xeri' && lobby.capacity === 4 && !seat.player && (
                     <button className="button button-secondary" disabled={busy} onClick={() => submit({ type: 'lobby-bot', seat: seat.seat, enabled: !seat.bot })}>{seat.bot ? 'Bot entfernen' : 'Bot hinzufügen'}</button>
                   )}
-                  {room.host && lobby.phase === 'open' && seat.player && !seat.online && (
+                  {room.host && lobby.phase === 'open' && seat.player && seat.seat !== 0 && (
                     <button className="button button-secondary" disabled={busy} onClick={() => submit({ type: 'lobby-release', seat: seat.seat })}>Platz freigeben</button>
                   )}
                 </div>

@@ -79,9 +79,9 @@ test('THESLIBBI zeigt zu viert dieselben übersprungenen Karten und synchronisie
     ])
     const link = await createRoom(host, 'Mika', 'theslibbi', 4)
     await expect(host.getByRole('button', { name: 'Partie starten', exact: true })).toBeDisabled()
-    await joinRoom(phone, 'Kim', link)
-    await joinRoom(tablet, 'Toni', link)
-    await joinRoom(guest, 'Robin', link)
+    await joinRoom(host, phone, 'Kim', link)
+    await joinRoom(host, tablet, 'Toni', link)
+    await joinRoom(host, guest, 'Robin', link)
 
     const ready = 'Alle Plätze sind verbunden und bereit.'
     const guests = [phone, tablet, guest]
@@ -175,7 +175,7 @@ for (const [size, levelCount] of [[2, 12], [3, 10]] as const) {
     try {
       const pages = await Promise.all(contexts.map((context) => context.newPage()))
       const link = await createRoom(pages[0]!, 'Mika', 'theslibbi', size)
-      for (const [seat, page] of pages.slice(1).entries()) await joinRoom(page, `Gast ${seat + 1}`, link)
+      for (const [seat, page] of pages.slice(1).entries()) await joinRoom(pages[0]!, page, `Gast ${seat + 1}`, link)
       await startNumberRound(pages, levelCount)
       await completeNumberRound(pages, levelCount, size)
     } finally {
@@ -189,7 +189,7 @@ test('THESLIBBI beendet Level 2 bei null Leben und startet eine neue Partie mit 
   try {
     const pages = await Promise.all(contexts.map((context) => context.newPage()))
     const link = await createRoom(pages[0]!, 'Mika', 'theslibbi', 2)
-    await joinRoom(pages[1]!, 'Kim', link)
+    await joinRoom(pages[0]!, pages[1]!, 'Kim', link)
     const first = (await startNumberRound(pages, 12)).at(-1)!
     await playNumber(pages[first.seat]!, first.card).click()
     const dealt = await readNumberLevel(pages, 2, 12)
@@ -229,7 +229,7 @@ test('Einladungslink, separater Chromium, Chat, Reconnect und zwei vollständige
     await host.getByRole('button', { name: 'Link kopieren' }).click()
     await expect(host.getByText('Link kopiert.', { exact: true })).toBeVisible()
     expect(await host.evaluate(() => navigator.clipboard.readText())).toBe(link)
-    await joinRoom(guest, 'Jamie', link)
+    await joinRoom(host, guest, 'Jamie', link)
     await host.getByRole('button', { name: 'Partie starten', exact: true }).click()
     await expect(hand(host)).toHaveCount(4)
     await expect(hand(guest)).toHaveCount(4)
@@ -262,7 +262,7 @@ test('Einladungslink, separater Chromium, Chat, Reconnect und zwei vollständige
     await expect(guest.getByText('Der Host hat den Raum geschlossen.')).toBeVisible()
 
     const teams = await createRoom(host, 'Alex', 'xeri', 4)
-    await joinRoom(guest, 'Jamie', teams)
+    await joinRoom(host, guest, 'Jamie', teams)
     for (let bot = 0; bot < 2; bot++) await host.getByRole('button', { name: 'Bot hinzufügen' }).first().click()
     await host.getByRole('button', { name: 'Partie starten', exact: true }).click()
     await expect(host.getByText('Dein Team', { exact: true })).toBeVisible()
@@ -289,7 +289,7 @@ test('ab6super6 mit sechs Personen, privater Startsicht und kompletter Schlussru
       contexts.push(context)
       const guest = await context.newPage()
       pages.push(guest)
-      await joinRoom(guest, name, link)
+      await joinRoom(host, guest, name, link)
     }
     await expect(host.getByText('Privater Raum · 6/6 Plätze')).toBeVisible()
     await host.getByRole('button', { name: 'Partie starten', exact: true }).click()
@@ -361,9 +361,9 @@ test('Xeri mit vier Menschen behält die Partie nach Signalisierungs- und Host-A
       } else void socket.close()
     })
     const link = await createRoom(host, 'Nord', 'xeri', 4)
-    await joinRoom(first, 'Ost', link)
-    await joinRoom(second, 'Süd', link)
-    await joinRoom(third, 'West', link)
+    await joinRoom(host, first, 'Ost', link)
+    await joinRoom(host, second, 'Süd', link)
+    await joinRoom(host, third, 'West', link)
     await host.getByRole('button', { name: 'Partie starten', exact: true }).click()
     for (const page of [host, first, second, third]) await expect(hand(page)).toHaveCount(4)
 
@@ -404,8 +404,8 @@ test('ab6super6 synchronisiert zwei Reinwürfe im selben Zwei-Sekunden-Fenster',
   try {
     const [host, next, other] = await Promise.all([hostContext.newPage(), nextContext.newPage(), otherContext.newPage()])
     const link = await createRoom(host, 'Eins', 'ab6super6', 3)
-    await joinRoom(next, 'Zwei', link)
-    await joinRoom(other, 'Drei', link)
+    await joinRoom(host, next, 'Zwei', link)
+    await joinRoom(host, other, 'Drei', link)
     await host.getByRole('button', { name: 'Partie starten', exact: true }).click()
     for (const page of [host, next, other]) await page.getByRole('button', { name: 'Verdecken und bereit' }).click()
     await host.getByRole('button', { name: 'Karte ziehen' }).click()
@@ -438,7 +438,7 @@ test('THESLIBBI stimmt über einen Impuls ab und wechselt gemeinsam das Level', 
   try {
     const pages = await Promise.all(contexts.map((context) => context.newPage()))
     const link = await createRoom(pages[0]!, 'Mika', 'theslibbi', 2)
-    await joinRoom(pages[1]!, 'Kim', link)
+    await joinRoom(pages[0]!, pages[1]!, 'Kim', link)
     await startNumberRound(pages, 12)
     await pages[0]!.getByRole('button', { name: 'Impuls vorschlagen' }).click()
     await expect(playNumber(pages[1]!)).toBeDisabled()
@@ -452,6 +452,26 @@ test('THESLIBBI stimmt über einen Impuls ab und wechselt gemeinsam das Level', 
       await expect(page.getByText('2 von 5 Leben')).toBeVisible()
       await expect(page.getByRole('region', { name: 'Durch Impulse abgelegte Karten' }).getByRole('listitem')).toHaveCount(2)
     }
+  } finally {
+    await Promise.all(contexts.map((context) => context.close()))
+  }
+})
+
+test('Unbestätigte Gäste sehen keine Lobby oder Chatdaten und können abgelehnt werden', async ({ browser, baseURL }) => {
+  const contexts = await Promise.all([browser.newContext({ baseURL }), browser.newContext({ baseURL })])
+  try {
+    const [host, guest] = await Promise.all(contexts.map((context) => context.newPage()))
+    const link = await createRoom(host!, 'Privater Host', 'theslibbi', 2)
+    await guest!.goto(link)
+    await guest!.getByLabel('Spitzname').fill('Unbekannt')
+    await guest!.getByRole('button', { name: 'Raum beitreten' }).click()
+    await expect(guest!.getByText('Warte auf die Freigabe des Hosts.')).toBeVisible({ timeout: 15_000 })
+    await expect(guest!.getByText('Privater Host', { exact: true })).toHaveCount(0)
+    await expect(guest!.getByRole('heading', { name: 'Lobbychat' })).toHaveCount(0)
+    await expect(guest!.getByRole('button', { name: 'Bereit', exact: true })).toHaveCount(0)
+    await host!.getByRole('button', { name: 'Gast Unbekannt ablehnen' }).click()
+    await expect(guest!.getByText('Der Host hat den Beitritt nicht freigegeben.')).toBeVisible()
+    await expect(host!.getByText('Privater Raum · 1/2 Plätze')).toBeVisible()
   } finally {
     await Promise.all(contexts.map((context) => context.close()))
   }
