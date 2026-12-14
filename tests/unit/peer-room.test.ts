@@ -207,7 +207,7 @@ test('THESLIBBI spielt 12, 10 und 8 Level bis zum nachprüfbaren Sieg und übern
     const observations = seats.map(() => new Map<number, string>())
     const receipts = seats.map(() => new Map<string, string>())
     let version = 0
-    let lives = size
+    let lives: number = size
     for (let level = 1; level <= levelCount; level++) {
       const dealt = numberDeal(room, size)
       assert.equal(new Set(dealt.map(({ card }) => card)).size, size * level)
