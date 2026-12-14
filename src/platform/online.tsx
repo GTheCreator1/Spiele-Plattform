@@ -6,7 +6,9 @@ import type { PeerSession, RoomStatus, StartRoom } from './peer-client'
 type OnlineContextValue = {
   room: RoomStatus | null
   opening: boolean
-  start: (input: StartRoom) => Promise<void>
+  start: (input: StartRoom, inviteFriends?: string[]) => Promise<void>
+  initialFriends: string[]
+  clearInitialFriends: () => void
   act: (action: OnlineAction) => Promise<void>
   leave: () => void
   reconnect: () => void
@@ -18,6 +20,7 @@ const Context = createContext<OnlineContextValue | null>(null)
 export function OnlineProvider({ children }: { children: ReactNode }) {
   const [room, setRoom] = useState<RoomStatus | null>(null)
   const [opening, setOpening] = useState(false)
+  const [initialFriends, setInitialFriends] = useState<string[]>([])
   const current = useRef<PeerSession | null>(null)
   const operation = useRef(0)
 
@@ -27,9 +30,10 @@ export function OnlineProvider({ children }: { children: ReactNode }) {
     current.current = null
   }, [])
 
-  const start = useCallback(async (input: StartRoom) => {
+  const start = useCallback(async (input: StartRoom, inviteFriends: string[] = []) => {
     const id = ++operation.current
     setOpening(true)
+    setInitialFriends(input.kind === 'host' ? [...new Set(inviteFriends)].slice(0, input.settings.capacity - 1) : [])
     current.current?.close()
     current.current = null
     setRoom(null)
@@ -52,6 +56,7 @@ export function OnlineProvider({ children }: { children: ReactNode }) {
     current.current?.close()
     current.current = null
     setRoom(null)
+    setInitialFriends([])
     setOpening(false)
   }
 
@@ -60,7 +65,7 @@ export function OnlineProvider({ children }: { children: ReactNode }) {
     await current.current.act(action)
   }
 
-  return <Context.Provider value={{ room, opening, start, act, leave, reconnect: () => current.current?.reconnect(),
+  return <Context.Provider value={{ room, opening, start, initialFriends, clearInitialFriends: () => setInitialFriends([]), act, leave, reconnect: () => current.current?.reconnect(),
     decideJoin: (id, allow) => current.current?.decideJoin(id, allow) }}>{children}</Context.Provider>
 }
 

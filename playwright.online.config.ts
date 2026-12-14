@@ -10,7 +10,7 @@ const relayKey = direct || publicSignal ? '' : randomBytes(24).toString('hex')
 
 export default defineConfig({
   testDir: './tests/online',
-  testMatch: publicSignal ? 'public.spec.ts' : 'flows.spec.ts',
+  testMatch: publicSignal ? 'public.spec.ts' : ['flows.spec.ts', 'friends.spec.ts'],
   outputDir: './test-results-online',
   workers: 1,
   timeout: 100_000,

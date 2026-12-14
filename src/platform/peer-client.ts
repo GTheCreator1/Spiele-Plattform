@@ -1,5 +1,6 @@
 import { Peer, SerializationType } from 'peerjs'
-import type { DataConnection, PeerOptions } from 'peerjs'
+import type { DataConnection } from 'peerjs'
+import { peerOptions } from './peer-options'
 import { parse } from 'valibot'
 import type { AuditStatus, Lobby, Message, OnlineAction, RoomSettings } from '../../shared/online'
 import { invitePattern, isGameMove, validNickname } from '../../shared/online'
@@ -31,17 +32,6 @@ export type RoomStatus = {
 type Pending = { action: OnlineAction; timer: number; resolve: () => void; reject: (error: Error) => void }
 const connectMs = 13_000
 const now = () => Math.floor(performance.timeOrigin + performance.now())
-
-function peerOptions(): PeerOptions {
-  if (import.meta.env.DEV && import.meta.env.MODE === 'e2e') {
-    const credential: string | undefined = import.meta.env.VITE_STICHRUNDE_TEST_RELAY_KEY
-    return { host: '127.0.0.1', port: 8790, secure: false, config: credential ? {
-      iceTransportPolicy: 'relay',
-      iceServers: [{ urls: 'turn:127.0.0.1:3479?transport=tcp', username: 'stichrunde', credential }],
-    } : { iceServers: [] } }
-  }
-  return { secure: true }
-}
 
 export class PeerSession {
   private readonly invite: string

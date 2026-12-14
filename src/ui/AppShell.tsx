@@ -7,10 +7,12 @@ import { useNetworkConnection } from '../platform/connection'
 import { usePreferences } from '../platform/preferences'
 import { useOnline } from '../platform/online'
 import '../styles/shell.css'
+import { FriendInvitations } from '../features/community/FriendInvitations'
 
 const navigation = [
   { to: '/', label: 'Übersicht', icon: House },
   { to: '/spiele', label: 'Spiele', icon: Gamepad2 },
+  { to: '/freunde', label: 'Freunde', icon: UsersRound },
   { to: '/einstellungen', label: 'Einstellungen', icon: Settings },
 ]
 
@@ -70,7 +72,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         {!connected && (
           <p className="connection-banner" role="status"><WifiOff size={17} aria-hidden="true" /> Offline. Bereits gespeicherte Inhalte bleiben verfügbar.</p>
         )}
-        <main ref={main} id="hauptinhalt" tabIndex={-1} className="main-content">{children}</main>
+        <main ref={main} id="hauptinhalt" tabIndex={-1} className="main-content"><FriendInvitations />{children}</main>
       </div>
       <nav className="mobile-navigation" aria-label="Hauptnavigation">
         {navigation.map(({ to, label, icon: Icon }) => (
