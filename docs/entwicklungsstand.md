@@ -53,3 +53,7 @@ Die Engine, das Wire-Protokoll, die synchronisierte Tischansicht und die automat
 ## Zusätzliche Absicherung des Lobby-Zugangs
 
 Neue Gäste müssen vom Host ausdrücklich freigegeben werden, bevor die Anwendung Lobby- oder Chatdaten sendet. Abgelehnte und abgelaufene Anfragen erhalten keinen Sitz. Bereits bestätigte Sitzkennungen erlauben die Wiederverbindung. Der Host kann in der offenen Lobby Gäste entfernen. Ausstehende Gastaktionen und Anfragen sind begrenzt. Zusätzliche Regel- und Browsertests sind angelegt; ihr Ergebnis ist erst nach tatsächlichem CI-Lauf bestätigt. Die Anwendung bleibt auf einer öffentlichen statischen Website; IP-Metadaten bei WebRTC und die Kontrolle des Host-Browsers sind verbleibende Grenzen.
+
+## Freigabekandidat
+
+Die inkompatible Version des verschlüsselten Raumprotokolls hat eine neue Kennung. Ältere Clients dürfen sich nicht versehentlich mit der neuen Raumlogik verbinden. Zusätzliche Tests prüfen manipulierte Ciphertexte und das getrennte Ablegen von Impulskarten. Die Freigabe ist an erfolgreiche automatisierte Prüfungen gebunden. Ein öffentlicher Test über unabhängige Anschlüsse und echte Mobilgeräte bleibt erforderlich. GitHub Pages ist in den Repository-Einstellungen noch nicht aktiviert.

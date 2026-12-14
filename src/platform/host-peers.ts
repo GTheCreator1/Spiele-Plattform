@@ -28,7 +28,7 @@ export class HostPeers {
     private readonly update: (lobby: Lobby, chat: Message[], audit: AuditStatus, requests: JoinRequest[]) => void) {}
 
   attach(connection: DataConnection) {
-    if (this.disposed || connection.label !== linkLabel || connection.serialization !== SerializationType.None ||
+    if (this.disposed || this.connections.has(connection) || connection.label !== linkLabel || connection.serialization !== SerializationType.None ||
       !connection.reliable || this.connections.size >= 14) {
       connection.close()
       return
@@ -200,8 +200,9 @@ export class HostPeers {
   refreshLinks() {
     const now = this.now()
     for (const [connection, remote] of this.connections) {
-      if (remote.request ? now - remote.request.requestedAt > approvalTimeout :
-        now - remote.seen > (remote.seat === undefined ? greeting : alive)) {
+      if (remote.request && now - remote.request.requestedAt > approvalTimeout) {
+        if (!remote.closing) this.refuse(remote, 'Die Beitrittsanfrage ist abgelaufen.')
+      } else if (!remote.request && now - remote.seen > (remote.seat === undefined ? greeting : alive)) {
         this.remove(connection)
         connection.close()
       }

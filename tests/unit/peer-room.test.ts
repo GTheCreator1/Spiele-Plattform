@@ -679,3 +679,14 @@ test('Raum-Beitrittsprüfung verändert den Spielzustand erst nach Freigabe und 
   assert.deepEqual(room.checkJoin(token(1), 'Gast'), { seat: 1, returning: false })
   assert.equal(room.snapshot(0).seats[1]?.player, null)
 })
+
+test('THESLIBBI akzeptiert nach einem Impuls kleinere Zahlen als separat abgelegte Impulskarten', () => {
+  const start = { ...newTheslibbi(2), level: 2, hands: [[1, 3], [90, 95]] }
+  const proposed = voteTheslibbi(start, 0, 'propose', start.version)
+  const used = voteTheslibbi(proposed, 1, 'approve', proposed.vote!.id)
+  assert.deepEqual(used.played, [])
+  const next = playTheslibbi(used, 0, 3)
+  assert.deepEqual(next.played, [3])
+  assert.equal(next.lives, 2)
+  assert.deepEqual(next.hands, [[], [95]])
+})

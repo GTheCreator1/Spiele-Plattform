@@ -444,6 +444,7 @@ test('THESLIBBI stimmt über einen Impuls ab und wechselt gemeinsam das Level', 
     await expect(playNumber(pages[1]!)).toBeDisabled()
     await pages[1]!.getByRole('button', { name: 'Ablehnen / abbrechen' }).click()
     await expect(pages[0]!.getByText('1 von 3 Impulsen')).toBeVisible()
+    await expect(pages[0]!.getByRole('button', { name: 'Impuls vorschlagen' })).toBeEnabled()
     await pages[0]!.getByRole('button', { name: 'Impuls vorschlagen' }).click()
     await pages[1]!.getByRole('button', { name: 'Zustimmen' }).click()
     await readNumberLevel(pages, 2, 12)

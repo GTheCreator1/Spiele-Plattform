@@ -188,7 +188,7 @@ export class PeerSession {
     this.last = now()
     if (message.type === 'ended') return this.end(message.reason)
     if (message.type === 'waiting') {
-      if (this.self !== null) throw new Error('Ungültiger Beitrittsstatus.')
+      if (this.self !== null || this.state.status === 'Warte auf die Freigabe des Hosts.') throw new Error('Ungültiger Beitrittsstatus.')
       window.clearTimeout(this.timeout)
       this.timeout = window.setTimeout(() => this.end('Die Beitrittsanfrage ist abgelaufen.'), 65_000)
       this.set({ connected: false, retry: false, status: 'Warte auf die Freigabe des Hosts.' })
@@ -335,6 +335,9 @@ export class PeerSession {
 
   private end(status: string) {
     this.stopped = true
+    window.clearTimeout(this.timeout)
+    window.clearTimeout(this.retry)
+    this.retry = undefined
     this.dropGuest()
     this.peer?.destroy()
     this.set({ connected: false, status, retry: false, audit: this.state.audit === 'checking' ? 'unavailable' : this.state.audit })

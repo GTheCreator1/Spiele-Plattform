@@ -178,6 +178,8 @@ const theslibbiView = v.pipe(object({
     const publicCards = [...removed.map(({ card }) => card), ...mistakesInRound.flatMap((entry) => [entry.card, ...entry.skipped.map(({ card }) => card)])]
     if (new Set(publicCards).size !== publicCards.length || publicCards.length > players * round ||
       removed.some(({ seat }) => removed.filter((entry) => entry.seat === seat).length > round)) return false
+    if (round === level && handCounts.some((count, owner) =>
+      count + removed.filter((entry) => entry.seat === owner).length > round)) return false
     expectedImpulses -= used.length
     expectedLives -= mistakesInRound.length
     if (expectedImpulses < 0 || expectedLives < 0 || (expectedLives === 0 && (round !== level || outcome !== 'loss'))) return false
