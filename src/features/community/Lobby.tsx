@@ -11,6 +11,7 @@ import { storedGuest } from '../../platform/peer-storage'
 import { useOnline } from '../../platform/online'
 import { useFriends } from '../../platform/friends'
 import { RoomFields, RoomForm } from './RoomForm'
+import { RoomFriendInvites } from './RoomFriendInvites'
 import { useCommand } from './useCommand'
 import '../../styles/community.css'
 import '../../games/theslibbi/theslibbi-lobby.css'
@@ -82,7 +83,7 @@ function JoinRoom({ invite }: { invite: string }) {
 }
 
 function ActiveLobby({ room }: { room: RoomStatus }) {
-  const { act, leave, reconnect, decideJoin } = useOnline()
+  const { act, leave, reconnect, decideJoin, initialFriends } = useOnline()
   const command = useCommand()
   const navigate = useNavigate()
   const lobby = room.lobby
@@ -193,6 +194,7 @@ function ActiveLobby({ room }: { room: RoomStatus }) {
         </div>
         <aside className="lobby-side">
           {room.host && (lobby.phase === 'open' || lobby.phase === 'seeding') && <Invitation invite={room.invite} />}
+          {room.host && lobby.phase === 'open' && <RoomFriendInvites key={room.invite} room={room} initial={initialFriends} />}
           {room.host && lobby.phase === 'open' && <Link className="button button-secondary" to="/freunde">Freunde direkt einladen</Link>}
           {canChange && (
             <section className="surface settings-panel">
