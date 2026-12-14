@@ -4,6 +4,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom'
 import type { AuditStatus, Message, OnlineAction } from '../../../shared/online'
 import { invitePattern, onlineNames, validNickname } from '../../../shared/online'
 import { CambioTable } from '../../games/ab6super6/CambioTable'
+import { TheslibbiTable } from '../../games/theslibbi/TheslibbiTable'
 import { OnlineXeri } from '../../games/xeri/OnlineXeri'
 import type { RoomStatus } from '../../platform/peer-client'
 import { storedGuest } from '../../platform/peer-storage'
@@ -11,6 +12,7 @@ import { useOnline } from '../../platform/online'
 import { RoomFields, RoomForm } from './RoomForm'
 import { useCommand } from './useCommand'
 import '../../styles/community.css'
+import '../../games/theslibbi/theslibbi-lobby.css'
 
 const checks: Record<Exclude<AuditStatus, 'idle'>, string> = {
   checking: 'Die Endwertung wird nachgerechnet …',
@@ -71,14 +73,14 @@ function JoinRoom({ invite }: { invite: string }) {
         {(command.error || autoError) && <p role="alert" className="inline-error">{command.error || autoError}</p>}
         <button className="button button-primary" disabled={opening || command.pending}>Raum beitreten</button>
       </form>
-      <p className="muted">Der Host-Browser verwaltet die vollständige Partie einschließlich verdeckter Karten.</p>
+      <p className="muted">Neue Gäste benötigen die Freigabe des Hosts. Bei laufenden Partien verwaltet der Host-Browser auch die verdeckten Karten.</p>
       <Link className="text-link" to="/">Zurück zum Hauptmenü</Link>
     </div>
   )
 }
 
 function ActiveLobby({ room }: { room: RoomStatus }) {
-  const { act, leave, reconnect } = useOnline()
+  const { act, leave, reconnect, decideJoin } = useOnline()
   const command = useCommand()
   const navigate = useNavigate()
   const lobby = room.lobby
@@ -99,7 +101,8 @@ function ActiveLobby({ room }: { room: RoomStatus }) {
   )
   const self = lobby.seats[lobby.self]
   const allPresent = lobby.seats.every((seat) => seat.online)
-  const canStart = allPresent && lobby.seats.every((seat) => seat.ready)
+  const allReady = allPresent && lobby.seats.every((seat) => seat.ready)
+  const theslibbi = lobby.game === 'theslibbi'
   const occupied = lobby.seats.filter((seat) => seat.bot || seat.player).length
   const busy = command.pending || !room.connected
   const turnBlocked = busy || !allPresent
@@ -118,11 +121,31 @@ function ActiveLobby({ room }: { room: RoomStatus }) {
       {lobby.notice && <p className="muted">{lobby.notice}</p>}
       {lobby.phase === 'playing' && !allPresent && <p className="inline-error">Die Partie wartet auf alle Mitspieler.</p>}
       {command.error && <p className="inline-error" role="alert">{command.error}</p>}
+      {room.host && room.requests.length > 0 && (
+        <section className="surface settings-panel" aria-label="Beitrittsanfragen">
+          <h2>Beitrittsanfragen</h2>
+          <p>Nur Personen freigeben, deren Identität du mit deiner Runde bestätigt hast.</p>
+          {room.requests.map((request) => (
+            <div className="member-row" key={request.id}>
+              <strong>{request.name}</strong>
+              <div className="online-actions">
+                <button className="button button-primary" onClick={() => command.run(async () => decideJoin(request.id, true))}>Gast {request.name} zulassen</button>
+                <button className="button button-secondary" onClick={() => command.run(async () => decideJoin(request.id, false))}>Gast {request.name} ablehnen</button>
+              </div>
+            </div>
+          ))}
+        </section>
+      )}
       <div className="lobby-layout">
         <div className="lobby-main">
           {(lobby.phase === 'open' || lobby.phase === 'seeding') ? (
-            <section className="surface settings-panel">
-              <h2>Spielplätze</h2>
+            <section className={theslibbi ? 'surface settings-panel theslibbi-lobby-table' : 'surface settings-panel'}>
+              {theslibbi ? (
+                <header className="theslibbi-table-intro">
+                  <h2>Spielplätze</h2>
+                  <p>Ihr beginnt mit einer Karte pro Person.</p>
+                </header>
+              ) : <h2>Spielplätze</h2>}
               {lobby.seats.map((seat) => (
                 <div className="member-row" key={seat.seat}>
                   <div>
@@ -133,7 +156,7 @@ function ActiveLobby({ room }: { room: RoomStatus }) {
                   {room.host && lobby.phase === 'open' && seat.seat !== 0 && lobby.game === 'xeri' && lobby.capacity === 4 && !seat.player && (
                     <button className="button button-secondary" disabled={busy} onClick={() => submit({ type: 'lobby-bot', seat: seat.seat, enabled: !seat.bot })}>{seat.bot ? 'Bot entfernen' : 'Bot hinzufügen'}</button>
                   )}
-                  {room.host && lobby.phase === 'open' && seat.player && !seat.online && (
+                  {room.host && lobby.phase === 'open' && seat.player && seat.seat !== 0 && (
                     <button className="button button-secondary" disabled={busy} onClick={() => submit({ type: 'lobby-release', seat: seat.seat })}>Platz freigeben</button>
                   )}
                 </div>
@@ -146,7 +169,8 @@ function ActiveLobby({ room }: { room: RoomStatus }) {
               ) : (
                 <div className="online-actions">
                   {self && <button className="button button-secondary" disabled={busy} onClick={() => submit({ type: 'lobby-ready', ready: !self.ready })}>{self.ready ? 'Warten' : 'Bereit'}</button>}
-                  {room.host && <button className="button button-primary" disabled={busy || !canStart} onClick={() => submit({ type: 'lobby-start' })}>Partie starten</button>}
+                  {room.host && <button className="button button-primary" disabled={busy || !allReady} onClick={() => submit({ type: 'lobby-start' })}>Partie starten</button>}
+                  {theslibbi && allReady && room.connected && <p className="theslibbi-table-ready">Alle Plätze sind verbunden und bereit.</p>}
                 </div>
               )}
             </section>
@@ -154,7 +178,11 @@ function ActiveLobby({ room }: { room: RoomStatus }) {
             <>
               {lobby.xeri && <OnlineXeri key={lobby.match} lobby={lobby} submit={submit} busy={turnBlocked} />}
               {lobby.cambio && <CambioTable key={lobby.match} lobby={lobby} submit={submit} busy={turnBlocked} />}
-              {lobby.phase === 'finished' && room.audit !== 'idle' && <p className={room.audit === 'failed' ? 'inline-error' : 'muted'}>{checks[room.audit]}</p>}
+              {lobby.theslibbi && lobby.match && (
+                <TheslibbiTable key={lobby.match} view={lobby.theslibbi} seats={lobby.seats} match={lobby.match} submit={submit} busy={turnBlocked} />
+              )}
+              {lobby.phase === 'finished' && room.audit !== 'idle' && lobby.theslibbi?.outcome !== 'loss' &&
+                <p className={room.audit === 'failed' ? 'inline-error' : 'muted'}>{checks[room.audit]}</p>}
               {room.host && lobby.phase === 'finished' && (
                 <button className="button button-secondary" disabled={busy || room.audit === 'checking'} onClick={() => submit({ type: 'lobby-rematch' })}>Zurück zur Lobby</button>
               )}
@@ -171,7 +199,12 @@ function ActiveLobby({ room }: { room: RoomStatus }) {
               </fieldset>
             </section>
           )}
-          <LobbyChat key={lobby.id} messages={room.messages} live={room.connected} />
+          {theslibbi && lobby.phase === 'playing' ? (
+            <section className="surface settings-panel">
+              <h2>Lobbychat</h2>
+              <p className="muted">Der Chat pausiert während der Sortierrunde.</p>
+            </section>
+          ) : <LobbyChat key={lobby.id} messages={room.messages} live={room.connected} title={theslibbi ? 'Lobbychat' : undefined} />}
         </aside>
       </div>
     </div>
@@ -213,7 +246,7 @@ function Invitation({ invite }: { invite: string }) {
   )
 }
 
-function LobbyChat({ messages, live }: { messages: Message[]; live: boolean }) {
+function LobbyChat({ messages, live, title = 'Ingame-Chat' }: { messages: Message[]; live: boolean; title?: string }) {
   const { act } = useOnline()
   const command = useCommand()
   const [message, setMessage] = useState('')
@@ -231,7 +264,7 @@ function LobbyChat({ messages, live }: { messages: Message[]; live: boolean }) {
   return (
     <section className="surface settings-panel lobby-chat">
       <div className="dialog-heading">
-        <h2>Ingame-Chat</h2>
+        <h2>{title}</h2>
         <button className="button button-quiet" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? 'Minimieren' : unread ? `Öffnen (${unread})` : 'Öffnen'}</button>
       </div>
       {open && <>

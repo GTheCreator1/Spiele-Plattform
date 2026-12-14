@@ -18,7 +18,7 @@ function store(key: string, value: unknown) {
 
 export function storedGuest(invite: string) {
   const room = read<StoredRoom>(key)
-  return room?.invite === invite && invitePattern.test(room.token) && typeof room.name === 'string' ? room : null
+  return room?.invite === invite && typeof room.token === 'string' && invitePattern.test(room.token) && typeof room.name === 'string' ? room : null
 }
 
 export function guestToken(invite: string, name: string) {

@@ -1,6 +1,6 @@
 import { applyMatchEvent, commitSecret, matchFinished, maxAuditEvents, newMatch, privateViews, seedFor } from './game-match.ts'
 import type { Commitment, Contribution, GameMove, Lobby, MatchEvent, Message, OnlineAction, Player, ProofStart, RoomSettings, Round } from './online.ts'
-import { seedPattern, validNickname, validSettings } from './online.ts'
+import { invitePattern, isGameMove, seedPattern, validNickname, validSettings } from './online.ts'
 import { digest, randomHex } from './random.ts'
 
 type Occupant = {
@@ -67,23 +67,29 @@ export class Room {
     this.revision++
   }
 
-  join(token: string, name: string) {
-    need(validNickname(name), 'Der Spitzname ist ungültig.')
+  // No room information is returned to an unapproved connection.
+  checkJoin(token: string, name: string) {
+    need(invitePattern.test(token) && validNickname(name), 'Die Beitrittsdaten sind ungültig.')
     const previous = this.seats.findIndex((seat) => seat?.token === token)
-    if (previous > 0) {
-      this.seats[previous]!.online = true
-      if (this.ceremony) this.progress(this.ceremony)
-      this.changed()
-      return previous
-    }
+    if (previous > 0) return { seat: previous, returning: true }
     need(this.phase === 'open', 'Die Partie läuft bereits.')
     need(!this.seats.some((seat) => seat?.player?.name.toLowerCase() === name.toLowerCase()),
       'Dieser Spitzname ist im Raum bereits vergeben.')
     const place = this.seats.indexOf(null)
     need(place > 0, 'Der Spielraum ist voll.')
-    this.seats[place] = person(name, token)
+    return { seat: place, returning: false }
+  }
+
+  join(token: string, name: string) {
+    const { seat, returning } = this.checkJoin(token, name)
+    if (returning) {
+      this.seats[seat]!.online = true
+      if (this.ceremony) this.progress(this.ceremony)
+    } else {
+      this.seats[seat] = person(name, token)
+    }
     this.changed()
-    return place
+    return seat
   }
 
   disconnect(seat: number, leave = false) {
@@ -120,7 +126,9 @@ export class Room {
   proof() {
     const match = this.match
     if (!match || this.phase !== 'finished') return null
-    return match.proofComplete
+    // Ein offengelegter Mischseed würde auch verlorene, verdeckte Hände rekonstruierbar machen.
+    const hasHiddenHands = match.state.type === 'theslibbi' && match.state.data.outcome === 'loss'
+    return match.proofComplete && !hasHiddenHands
       ? { match: match.round.id, proof: { ...match.proof, events: match.events.length }, events: match.events.slice() }
       : { match: match.round.id, proof: null, events: [] }
   }
@@ -234,6 +242,7 @@ export class Room {
       need(match.receipts.get(receipt) === hash, 'Diese Aktions-ID wurde bereits benutzt.')
       return false
     }
+    need(match.state.type !== 'theslibbi' || this.phase !== 'finished', 'Die Sortierrunde ist beendet.')
     need(this.phase === 'playing' && this.seated(), 'Die Partie wartet auf die Verbindung aller Mitspieler.')
     const event = { seat, move, at: this.now() }
     match.state = applyMatchEvent(match.state, match.round, match.seed, event)
@@ -265,10 +274,11 @@ export class Room {
     need(member?.player && member.online, 'Dieser Sitz gehört zu keinem verbundenen Mitspieler.')
     const { type } = action
     if (type === 'chat') {
+      need(this.settings.game !== 'theslibbi' || this.phase !== 'playing', 'Der Chat pausiert während der Sortierrunde.')
       const message = this.sendChat(member.player, action.id, action.text)
       return { changed: false, message: message ?? undefined }
     }
-    if (type === 'xeri-play' || type === 'cambio-play') return { changed: this.play(seat, action) }
+    if (isGameMove(action)) return { changed: this.play(seat, action) }
     if (type === 'lobby-ready') {
       need(this.phase === 'open', 'Die nächste Partie wird bereits vorbereitet.')
       member.ready = action.ready
@@ -297,7 +307,7 @@ export class Room {
         break
       case 'lobby-release': {
         const target = this.seats[action.seat]
-        need(this.phase === 'open' && action.seat !== 0 && target?.player && !target.online, 'Nur getrennte Sitze in der offenen Lobby können freigegeben werden.')
+        need(this.phase === 'open' && action.seat !== 0 && target?.player, 'Nur Gast-Sitze in der offenen Lobby können freigegeben werden.')
         this.chatRate.delete(target.player.id)
         this.seats[action.seat] = null
         this.changed()

@@ -1,9 +1,9 @@
 import ab6super6 from '../../assets/covers/ab6super6.webp'
 import luegen from '../../assets/covers/luegen.webp'
-import mindsync from '../../assets/covers/mindsync.webp'
+import theslibbi from '../../assets/covers/theslibbi.webp'
 import xeri from '../../assets/covers/xeri.webp'
 
-export type GameId = 'xeri' | 'luegen' | 'mindsync' | 'ab6super6'
+export type GameId = 'xeri' | 'luegen' | 'theslibbi' | 'ab6super6'
 
 export type Game = {
   id: GameId
@@ -46,16 +46,20 @@ export const games: Game[] = [
     ],
   },
   {
-    id: 'mindsync',
-    name: 'MindSync',
+    id: 'theslibbi',
+    name: 'THESLIBBI',
     category: 'Kooperation',
-    description: 'Gemeinsam Zahlenkarten aufsteigend ablegen und den Moment richtig einschätzen.',
-    cover: mindsync,
-    available: false,
-    players: '2–4 Spieler',
+    description: 'Spielt eure Zahlenkarten gemeinsam in der richtigen Reihenfolge.',
+    cover: theslibbi,
+    available: true,
+    players: '2–4 Personen online',
     notes: [
-      'Das Team legt Zahlenkarten gemeinsam aufsteigend ab. Es gibt keine feste Zugreihenfolge.',
-      'Während eines aktiven Levels bleiben die Hände geheim. Der Chat ist für diese Spielphase gesperrt, sobald MindSync verfügbar ist.',
+      'Im ersten Level erhältst du eine Karte aus dem Zahlenbereich 1 bis 100. Mit jedem Level kommt eine Karte pro Person dazu. Du siehst nur deine eigene Hand.',
+      'Spielt frei und ohne Zugfolge. Tippe auf deine kleinste Karte, wenn du glaubst, dass sie die kleinste am ganzen Tisch ist.',
+      'Ein Fehlwurf kostet das Team ein Leben. Alle übersprungenen niedrigeren Karten werden offen abgelegt. Der Chat pausiert am Spieltisch.',
+      'Legt in jedem Level alle Karten aufsteigend ab. Das nächste Level startet automatisch.',
+      'Ihr startet mit einem gemeinsamen Impuls. Bei einstimmiger Zustimmung legt jede Person ihre kleinste Karte offen ab, ohne ein Leben zu verlieren.',
+      'Nach Level 2, 5 und 8 erhaltet ihr einen Impuls, nach Level 3, 6 und 9 ein Leben. Höchstens fünf Leben und drei Impulse sind möglich.',
     ],
   },
   {

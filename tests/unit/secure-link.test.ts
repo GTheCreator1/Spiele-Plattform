@@ -72,3 +72,17 @@ test('ein Kanal verwirft übergroße, falsch geordnete und aus einem anderen Han
     assert.equal(receiver.open, false)
   }
 })
+
+test('Einladungslink und Gastkanal verwerfen manipulierte Ciphertexte', async () => {
+  const sender = new Wire()
+  const host = new SecureLink(sender.connection, invite, nonce, true, () => assert.fail(), () => assert.fail())
+  await host.send({ type: 'ping' })
+  const frame = JSON.parse(sender.packets[0]!) as [number, string]
+  frame[1] = (frame[1][0] === 'A' ? 'B' : 'A') + frame[1].slice(1)
+  const receiver = new Wire()
+  const rejected = deferred<void>()
+  const guest = new SecureLink(receiver.connection, invite, nonce, false, () => assert.fail(), () => rejected.resolve())
+  guest.accept(JSON.stringify(frame))
+  await rejected.promise
+  assert.equal(receiver.open, false)
+})

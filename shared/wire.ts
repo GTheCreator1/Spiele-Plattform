@@ -1,7 +1,9 @@
 import * as v from 'valibot'
 import { isCard } from '../vendor/xeri/game/engine.js'
 import type { Card } from '../vendor/xeri/game/engine.js'
-import { invitePattern, matchPattern, partyGames, seedPattern, validNickname, validSettings } from './online.ts'
+import { theslibbiDeckSize, theslibbiLevelCount, theslibbiMaxLevel, theslibbiSeats, theslibbiMaxLives, theslibbiMaxImpulses, theslibbiReward } from '../src/games/theslibbi/engine.ts'
+import type { TheslibbiMistake } from '../src/games/theslibbi/engine.ts'
+import { invitePattern, matchPattern, roomGames, seedPattern, validNickname, validSettings } from './online.ts'
 import { maxAuditEvents } from './game-match.ts'
 
 const object = v.strictObject
@@ -16,8 +18,9 @@ const match = v.pipe(v.string(), v.regex(matchPattern))
 const seed = v.pipe(v.string(), v.regex(seedPattern))
 const text = v.pipe(v.string(), v.minLength(1), v.maxLength(500))
 const statusText = v.pipe(v.string(), v.maxLength(240))
-const game = v.picklist(partyGames)
+const game = v.picklist(roomGames)
 const card = v.pipe(v.string(), v.check((value: string) => isCard(value)), v.transform((value) => value as Card))
+const numberCard = v.pipe(natural, v.minValue(1), v.maxValue(theslibbiDeckSize))
 const cambioCard = v.union([card, v.picklist(['joker-1', 'joker-2', 'joker-3'])])
 const cards = v.pipe(v.array(card), v.maxLength(52))
 const player = object({ id, name })
@@ -87,22 +90,154 @@ const round = v.pipe(object({ id: match, game, capacity: natural, humans: v.pipe
 const commitments = v.pipe(v.array(object({ seat: index, hash: seed })), v.maxLength(6))
 const seeding = object({ round, step: v.picklist(['commit', 'reveal']), commitments })
 
+function ascending(cards: number[], after: number) {
+  return cards.every((card, index) => card > (cards[index - 1] ?? after))
+}
+
+const maxTheslibbiSeats = theslibbiSeats.at(-1)!
+const levelNumber = v.pipe(natural, v.minValue(1), v.maxValue(theslibbiMaxLevel))
+const theslibbiLastAction = v.variant('kind', [
+  object({ seat: index, kind: v.picklist(['played', 'mistake']) }),
+  object({ seat: index, kind: v.literal('level-up'), card: numberCard }),
+  object({ seat: index, kind: v.picklist(['impulse', 'impulse-level-up']) }),
+])
+const theslibbiMistake = object({
+  level: levelNumber, seat: index, card: numberCard,
+  skipped: v.pipe(v.array(object({ seat: index, card: numberCard })), v.minLength(1),
+    v.maxLength((maxTheslibbiSeats - 1) * theslibbiMaxLevel)),
+})
+
+function validTheslibbiMistakes(mistakes: TheslibbiMistake[], players: number, level: number, played: number[]) {
+  let previousLevel = 0
+  let previousCard = 0
+  let discardedInLevel = 0
+  for (const mistake of mistakes) {
+    if (mistake.level < previousLevel || mistake.level > level || mistake.seat >= players ||
+      mistake.skipped.some(({ seat }) => seat === mistake.seat || seat >= players)) return false
+    if (mistake.level !== previousLevel) {
+      previousCard = 0
+      discardedInLevel = 0
+    }
+    const cards = mistake.skipped.map(({ card }) => card)
+    if (!ascending(cards, previousCard) || cards.at(-1)! >= mistake.card) return false
+    discardedInLevel += cards.length + 1
+    if (discardedInLevel > players * mistake.level) return false
+    if (mistake.level === level) {
+      const position = played.indexOf(mistake.card)
+      if (position < cards.length || !cards.every((card, index) => card === played[position - cards.length + index])) return false
+    }
+    previousLevel = mistake.level
+    previousCard = mistake.card
+  }
+  return true
+}
+
+const theslibbiView = v.pipe(object({
+  seat: index, version: natural, lives: natural, outcome: v.nullable(v.picklist(['win', 'loss'])),
+  level: levelNumber, levelCount: levelNumber,
+  hand: v.pipe(v.array(numberCard), v.maxLength(theslibbiMaxLevel)),
+  handCounts: v.pipe(v.array(v.pipe(natural, v.maxValue(theslibbiMaxLevel))), v.maxLength(maxTheslibbiSeats)),
+  played: v.pipe(v.array(numberCard), v.maxLength(maxTheslibbiSeats * theslibbiMaxLevel)),
+  mistakes: v.pipe(v.array(theslibbiMistake), v.maxLength(7)),
+  impulses: v.pipe(natural, v.maxValue(theslibbiMaxImpulses)),
+  voteActions: natural,
+  vote: v.nullable(object({ id: natural, approvals: v.pipe(v.array(index), v.minLength(1), v.maxLength(maxTheslibbiSeats)) })),
+  impulseHistory: v.pipe(v.array(object({
+    level: levelNumber, cards: v.pipe(v.array(object({ seat: index, card: numberCard })), v.minLength(1), v.maxLength(maxTheslibbiSeats)),
+  })), v.maxLength(4)),
+  last: v.nullable(theslibbiLastAction),
+}), v.check(({ seat, hand, handCounts, level, levelCount, lives, played, mistakes, impulses, voteActions, vote, impulseHistory, version, outcome, last }) => {
+  const players = handCounts.length
+  const remaining = handCounts.reduce((sum, count) => sum + count, 0)
+  const previousLevelCards = players * (level - 1) * level / 2
+  const skippedCards = mistakes.reduce((sum, mistake) => sum + mistake.skipped.length, 0)
+  const currentImpulseCards = impulseHistory.filter((entry) => entry.level === level).flatMap((entry) => entry.cards)
+  const pastImpulseCards = impulseHistory.filter((entry) => entry.level < level).reduce((sum, entry) => sum + entry.cards.length, 0)
+  const discarded = currentImpulseCards.map(({ card }) => card)
+  if (levelCount !== theslibbiLevelCount(players) || level > levelCount || handCounts.some((count) => count > level) ||
+    version !== previousLevelCards + played.length - skippedCards - pastImpulseCards + voteActions ||
+    handCounts[seat] !== hand.length || remaining + played.length + discarded.length !== players * level ||
+    new Set([...played, ...discarded, ...hand]).size !== played.length + discarded.length + hand.length ||
+    !ascending(played, 0) || !ascending(hand, played.at(-1) ?? 0) ||
+    !validTheslibbiMistakes(mistakes, players, level, played) ||
+    (version === voteActions && impulseHistory.length === 0) !== (last === null)) return false
+  let expectedLives = players
+  let expectedImpulses = 1
+  let previousImpulseLevel = 0
+  for (const entry of impulseHistory) {
+    if (entry.level < previousImpulseLevel || entry.level > level ||
+      entry.cards.some(({ seat }) => seat >= players) ||
+      new Set(entry.cards.map(({ seat }) => seat)).size !== entry.cards.length ||
+      !ascending(entry.cards.map(({ card }) => card), 0)) return false
+    previousImpulseLevel = entry.level
+  }
+  for (let round = 1; round <= level; round++) {
+    const used = impulseHistory.filter((entry) => entry.level === round)
+    const mistakesInRound = mistakes.filter((entry) => entry.level === round)
+    const removed = used.flatMap((entry) => entry.cards)
+    const publicCards = [...removed.map(({ card }) => card), ...mistakesInRound.flatMap((entry) => [entry.card, ...entry.skipped.map(({ card }) => card)])]
+    if (new Set(publicCards).size !== publicCards.length || publicCards.length > players * round ||
+      removed.some(({ seat }) => removed.filter((entry) => entry.seat === seat).length > round)) return false
+    if (round === level && handCounts.some((count, owner) =>
+      count + removed.filter((entry) => entry.seat === owner).length > round)) return false
+    expectedImpulses -= used.length
+    expectedLives -= mistakesInRound.length
+    if (expectedImpulses < 0 || expectedLives < 0 || (expectedLives === 0 && (round !== level || outcome !== 'loss'))) return false
+    if (round < level || outcome === 'win') {
+      const reward = theslibbiReward(round)
+      expectedLives = Math.min(theslibbiMaxLives, expectedLives + reward.life)
+      expectedImpulses = Math.min(theslibbiMaxImpulses, expectedImpulses + reward.impulse)
+    }
+  }
+  if (lives !== expectedLives || impulses !== expectedImpulses || voteActions < impulseHistory.length * players ||
+    (vote && (outcome !== null || impulses === 0 || vote.id < 1 || vote.id > version ||
+      vote.approvals.length >= players || new Set(vote.approvals).size !== vote.approvals.length ||
+      vote.approvals.some((seat) => seat >= players) || voteActions < impulseHistory.length * players + vote.approvals.length))) return false
+  if (last) {
+    const count = handCounts[last.seat]
+    if (count === undefined) return false
+    if (last.kind === 'level-up' || last.kind === 'impulse-level-up') {
+      if (level === 1 || played.length > 0 || discarded.length > 0 ||
+        (last.kind === 'impulse-level-up' && impulseHistory.at(-1)?.level !== level - 1)) return false
+    } else if (last.kind === 'impulse') {
+      if (impulseHistory.at(-1)?.level !== level) return false
+    } else {
+      const latest = mistakes.at(-1)
+      const mistakeAtTop = latest?.level === level && latest.card === played.at(-1)
+      if (!played.length || count === level || (last.kind === 'mistake') !== mistakeAtTop ||
+        (mistakeAtTop && latest.seat !== last.seat)) return false
+    }
+  }
+  if (lives === 0) return outcome === 'loss' && last?.kind === 'mistake'
+  if (remaining === 0) return level === levelCount && outcome === 'win'
+  return outcome === null
+}))
+
 const snapshot = v.pipe(object({
   id: invite, revision: natural, self: index, game, capacity: natural, phase: v.picklist(['open', 'seeding', 'playing', 'finished']),
   seats: v.pipe(v.array(seat), v.maxLength(6)), match: v.nullable(match),
-  xeri: v.nullable(xeriView), cambio: v.nullable(cambioView), seeding: v.nullable(seeding), notice: statusText,
+  xeri: v.nullable(xeriView), cambio: v.nullable(cambioView), theslibbi: v.optional(theslibbiView),
+  seeding: v.nullable(seeding), notice: statusText,
 }), v.check((lobby) => {
+  const { xeri, cambio, theslibbi, seeding } = lobby
   if (!validSettings(lobby) || lobby.seats.length !== lobby.capacity || !lobby.seats[lobby.self]?.player ||
     !lobby.seats.every((seat, index) => seat.seat === index && !(seat.player && seat.bot))) return false
-  if (lobby.phase === 'open') return lobby.match === null && lobby.seeding === null && !lobby.xeri && !lobby.cambio
-  if (lobby.phase === 'seeding') return !!lobby.seeding && lobby.match === lobby.seeding.round.id && !lobby.xeri && !lobby.cambio
-  if (!lobby.match || lobby.seeding) return false
+  if (lobby.game === 'theslibbi' && lobby.seats.some((seat) => seat.bot || (!seat.player && lobby.phase !== 'open'))) return false
+  if (lobby.phase === 'open') return lobby.match === null && !seeding && !xeri && !cambio && !theslibbi
+  if (lobby.phase === 'seeding') return !!seeding && lobby.match === seeding.round.id && seeding.round.game === lobby.game &&
+    seeding.round.capacity === lobby.capacity && !xeri && !cambio && !theslibbi
+  if (!lobby.match || seeding) return false
+  const finished = lobby.phase === 'finished'
   if (lobby.game === 'xeri') {
-    return !!lobby.xeri && !lobby.cambio && lobby.xeri.seat === lobby.self && lobby.xeri.seats === lobby.capacity &&
-      lobby.xeri.finished === (lobby.phase === 'finished') && lobby.xeri.handCounts.length === lobby.capacity
+    return !!xeri && !cambio && !theslibbi && xeri.seat === lobby.self && xeri.seats === lobby.capacity &&
+      xeri.finished === finished && xeri.handCounts.length === lobby.capacity
   }
-  return !!lobby.cambio && !lobby.xeri && lobby.cambio.seat === lobby.self && lobby.cambio.players.length === lobby.capacity &&
-    (lobby.cambio.phase === 'finished') === (lobby.phase === 'finished')
+  if (lobby.game === 'theslibbi') {
+    return !!theslibbi && !xeri && !cambio && theslibbi.seat === lobby.self && theslibbi.handCounts.length === lobby.capacity &&
+      (theslibbi.outcome !== null) === finished
+  }
+  return !!cambio && !xeri && !theslibbi && cambio.seat === lobby.self && cambio.players.length === lobby.capacity &&
+    (cambio.phase === 'finished') === finished
 }))
 
 const cambioAction = v.union([
@@ -116,6 +251,8 @@ const cambioAction = v.union([
 const move = v.variant('type', [
   object({ type: v.literal('xeri-play'), id, match, version: natural, card }),
   object({ type: v.literal('cambio-play'), id, match, version: natural, action: cambioAction }),
+  object({ type: v.literal('theslibbi-play'), id, match, version: natural, card: numberCard }),
+  object({ type: v.literal('theslibbi-vote'), id, match, version: natural, choice: v.picklist(['propose', 'approve', 'reject']), vote: natural }),
 ])
 const onlineAction = v.union([
   move,
@@ -143,6 +280,7 @@ export const fromGuest = v.variant('type', [
 ])
 export const fromHost = v.variant('type', [
   object({ type: v.literal('welcome'), seat: index }),
+  object({ type: v.literal('waiting') }),
   object({ type: v.literal('snapshot'), lobby: snapshot }),
   object({ type: v.literal('ack'), request: id, error: v.nullable(statusText) }),
   object({ type: v.literal('chat'), message: object({ id: natural, from: player, text, sentAt: natural }) }),

@@ -6,7 +6,8 @@ import { helloChallenge } from '../../shared/wire.ts'
 const encoder = new TextEncoder()
 const decoder = new TextDecoder('utf-8', { fatal: true })
 const maxFrame = 16_000
-export const linkLabel = 'stichrunde-v1'
+// Version 2 requires host admission and the current game-state schema.
+export const linkLabel = 'stichrunde-v2'
 
 function data(raw: unknown): unknown {
   if (typeof raw !== 'string' || raw.length > maxFrame) throw new Error('Ungültiger Datenrahmen.')

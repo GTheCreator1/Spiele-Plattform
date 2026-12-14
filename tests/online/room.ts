@@ -1,7 +1,8 @@
 import { expect } from '@playwright/test'
 import type { Page } from '@playwright/test'
+import type { OnlineGame } from '../../shared/online'
 
-export async function createRoom(host: Page, name: string, game: 'xeri' | 'ab6super6', seats: number) {
+export async function createRoom(host: Page, name: string, game: OnlineGame, seats: number) {
   await host.goto(`./#/spiele/${game}`)
   await host.getByLabel('Spitzname').fill(name)
   await host.getByLabel('Spielerplätze').selectOption(String(seats))
@@ -12,10 +13,12 @@ export async function createRoom(host: Page, name: string, game: 'xeri' | 'ab6su
   return link
 }
 
-export async function joinRoom(guest: Page, name: string, link: string) {
+export async function joinRoom(host: Page, guest: Page, name: string, link: string) {
   await guest.goto(link)
   await guest.getByLabel('Spitzname').fill(name)
   await guest.getByRole('button', { name: 'Raum beitreten' }).click()
+  await expect(guest.getByText('Warte auf die Freigabe des Hosts.')).toBeVisible({ timeout: 15_000 })
+  await host.getByRole('button', { name: `Gast ${name} zulassen`, exact: true }).click()
   await expect(guest.getByText('Mit dem Host verbunden.')).toBeVisible({ timeout: 15_000 })
   await guest.getByRole('button', { name: 'Bereit', exact: true }).click()
 }
