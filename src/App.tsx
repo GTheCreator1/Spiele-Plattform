@@ -4,6 +4,7 @@ import { Overview, GameCatalog } from './features/catalog/Catalog'
 import { loadGameDetail, loadXeriTable } from './features/catalog/game-loaders'
 import { PreferencesProvider } from './platform/preferences'
 import { OnlineProvider } from './platform/online'
+import { FriendsProvider } from './platform/friends'
 import { AppShell } from './ui/AppShell'
 import { RouteErrorBoundary } from './ui/RouteErrorBoundary'
 
@@ -11,12 +12,13 @@ const GameDetail = lazy(loadGameDetail)
 const XeriTable = lazy(loadXeriTable)
 const Settings = lazy(() => import('./features/community/Settings'))
 const Lobby = lazy(() => import('./features/community/Lobby'))
+const Friends = lazy(() => import('./features/community/Friends'))
 
 export function App() {
   return (
     <PreferencesProvider>
       <HashRouter>
-        <OnlineProvider><PlatformRoutes /></OnlineProvider>
+        <OnlineProvider><FriendsProvider><PlatformRoutes /></FriendsProvider></OnlineProvider>
       </HashRouter>
     </PreferencesProvider>
   )
@@ -34,6 +36,7 @@ function PlatformRoutes() {
             <Route path="/spiele/:gameId" element={<GameDetail />} />
             <Route path="/spiele/xeri/tisch" element={<XeriTable />} />
             <Route path="/einstellungen" element={<Settings />} />
+            <Route path="/freunde" element={<Friends />} />
             <Route path="/lobby" element={<Lobby />} />
             <Route path="/lobby/:invite" element={<Lobby />} />
             <Route path="*" element={<MissingPage />} />

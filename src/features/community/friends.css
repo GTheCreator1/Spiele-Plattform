@@ -1,0 +1,7 @@
+.friends-page { display: grid; gap: 1rem; }
+.friend-code { display: grid; gap: .35rem; min-width: 0; }
+.friend-code input { width: 100%; min-width: 0; font-family: monospace; }
+.friend-row { flex-wrap: wrap; gap: .6rem; }
+.friend-row strong { overflow-wrap: anywhere; }
+.friend-invitations { margin-bottom: 1rem; }
+.friend-invitations .online-actions { flex-wrap: wrap; }

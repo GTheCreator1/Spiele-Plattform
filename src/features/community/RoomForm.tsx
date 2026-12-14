@@ -3,13 +3,15 @@ import { useNavigate } from 'react-router-dom'
 import { capacities, onlineNames, validNickname } from '../../../shared/online'
 import type { OnlineGame, RoomSettings } from '../../../shared/online'
 import { useOnline } from '../../platform/online'
+import { useFriends } from '../../platform/friends'
 import { useCommand } from './useCommand'
 
 export function RoomForm({ fixedGame }: { fixedGame?: OnlineGame }) {
   const { start, opening } = useOnline()
+  const { profile } = useFriends()
   const navigate = useNavigate()
   const command = useCommand()
-  const [name, setName] = useState('')
+  const [name, setName] = useState(profile?.name ?? '')
   const [settings, setSettings] = useState<RoomSettings>({ game: fixedGame ?? 'xeri', capacity: 2 })
   return (
     <form className="online-form mode-form" onSubmit={(event) => {

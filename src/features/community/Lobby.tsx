@@ -9,6 +9,7 @@ import { OnlineXeri } from '../../games/xeri/OnlineXeri'
 import type { RoomStatus } from '../../platform/peer-client'
 import { storedGuest } from '../../platform/peer-storage'
 import { useOnline } from '../../platform/online'
+import { useFriends } from '../../platform/friends'
 import { RoomFields, RoomForm } from './RoomForm'
 import { useCommand } from './useCommand'
 import '../../styles/community.css'
@@ -45,8 +46,9 @@ export default function Lobby() {
 
 function JoinRoom({ invite }: { invite: string }) {
   const { start, room, opening } = useOnline()
+  const { profile } = useFriends()
   const command = useCommand()
-  const [name, setName] = useState(() => storedGuest(invite)?.name ?? '')
+  const [name, setName] = useState(() => storedGuest(invite)?.name ?? profile?.name ?? '')
   const tried = useRef(false)
   const [autoError, setAutoError] = useState('')
   useEffect(() => {
@@ -191,6 +193,7 @@ function ActiveLobby({ room }: { room: RoomStatus }) {
         </div>
         <aside className="lobby-side">
           {room.host && (lobby.phase === 'open' || lobby.phase === 'seeding') && <Invitation invite={room.invite} />}
+          {room.host && lobby.phase === 'open' && <Link className="button button-secondary" to="/freunde">Freunde direkt einladen</Link>}
           {canChange && (
             <section className="surface settings-panel">
               <h2>Spiel wechseln</h2>
